@@ -23,3 +23,27 @@ debug-logs = []
 [[bench]]
 name = "world_step_bench"
 harness = false
+
+[[bench]]
+name = "runtime_world_bench"
+harness = false
+
+[[bench]]
+name = "micro_storage_bench"
+harness = false
+
+[[bench]]
+name = "micro_snapshot_bench"
+harness = false
+
+[[bench]]
+name = "micro_event_bench"
+harness = false
+
+[[bench]]
+name = "micro_command_bench"
+harness = false
+
+[[bench]]
+name = "synthetic_pipeline_bench"
+harness = false
