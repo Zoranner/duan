@@ -14,7 +14,7 @@ use crate::event::{
 };
 use crate::runtime::scheduler::{DomainInfo, Scheduler};
 use crate::runtime::timers::{TimeClock, TimerManager};
-use crate::storage::Storage;
+use crate::storage::{FrozenStorage, Storage};
 
 use super::World;
 
@@ -180,15 +180,18 @@ impl WorldBuilder {
         World {
             clock,
             storage: Storage::new(),
+            stable_snapshot: Arc::new(FrozenStorage::default()),
             entities: HashMap::new(),
             allocator: EntityAllocator::new(),
             domains: self.domains,
             scheduler,
             events: EventBuffer::new(),
+            command_buffer: crate::runtime::commands::CommandBuffer::default(),
             timer_manager: TimerManager::new(),
             reactions: self.reactions,
             observers: self.observers,
             logger: self.logger,
+            in_step: false,
         }
     }
 }

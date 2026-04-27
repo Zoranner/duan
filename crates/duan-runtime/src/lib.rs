@@ -25,7 +25,7 @@
 //! | 角色 | trait | 说明 |
 //! |-----|-------|------|
 //! | 事件 | [`Event`]        | 已发生的一次变化，纯数据（README：事件 / Event） |
-//! | 反应器 | [`Reaction<E>`](Reaction)  | 接收事件并修改世界，用于仿真内副作用 |
+//! | 反应器 | [`Reaction<E>`](Reaction)  | 接收事件并生成仿真内副作用；在 step 内触发的 spawn/destroy 延迟到 command commit |
 //! | 观察器 | [`Observer<E>`](Observer)  | 只读消费事件，用于统计、日志、测试 |
 //!
 //! # 快速开始
@@ -82,6 +82,8 @@
 //! println!("y = {:.3}", world.get::<Position>(ball).unwrap().y);
 //! println!("time = {:.3}", world.time());
 //! ```
+//!
+//! 事件处理器在分发阶段运行；Reaction 中通过 `spawn*` / `destroy` 触发的生命周期变化会在统一 command commit point 落地。
 //!
 //! # 大型项目模块化装配
 //!

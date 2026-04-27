@@ -22,7 +22,7 @@ impl Entity for Ship {
         let my_id = ctx.id();
         let snap = ctx.snapshot();
 
-        // 感知：读取自身位置、阵营、雷达范围（从上帧快照）
+        // 感知：从实体阶段快照 S0 读取自身位置、阵营、雷达范围
         let Some(my_pos) = snap.get::<Position>(my_id) else {
             return;
         };

@@ -24,7 +24,7 @@ impl Entity for Ball {
     }
 
     fn tick(ctx: &mut EntityContext) {
-        // 感知：从上帧快照读取事实 DidBounce
+        // 感知：从实体阶段快照 S0 读取上一稳定视图中的事实 DidBounce
         let bounced = ctx
             .snapshot()
             .get::<DidBounce>(ctx.id())

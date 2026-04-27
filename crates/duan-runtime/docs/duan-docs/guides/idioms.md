@@ -1,157 +1,181 @@
 # 惯用法
 
-本文档收录 DUAN 框架推荐的标准写法和常见模式。这些惯用法不是框架强制的规则，而是经过实践验证的最佳实践，能让代码更清晰、更可维护。
+本文档收录当前 DUAN API 下推荐的标准写法。历史 `step_with`、字符串域名、`Entity::new(...)`、`DomainRules` 等旧模型不再作为当前指南。
 
-## 标记组件（Marker Component）
+## 组件按语义分层
 
-**用途**：为实体显式声明语义角色，替代依赖"缺少某个组件"的隐式推断。
-
-**问题场景**：碰撞域需要区分"地面"和"小球"，如果用 `!has_velocity()` 来判断是地面，当地面未来需要速度组件时，判断会悄悄失效。
-
-**正确做法**：
+组件不只是数据结构，还应声明它在执行契约里的语义位置：
 
 ```rust
-// 定义零大小标记组件
-#[derive(Debug, Clone)]
-pub struct StaticBody;
-impl_component!(StaticBody, "static_body");
+#[derive(Clone, Debug, PartialEq)]
+struct Health {
+    value: f64,
+}
+duan::reality!(Health);
 
-// 实体在构建时显式声明角色
-Entity::new("ground")
-    .with_component(StaticBody)  // 明确声明为静态碰撞体
-    .with_component(Position::new(0.0, 0.0, 0.0))
-    .with_component(Collider::ground(0.8, 0.05))
+#[derive(Clone, Debug, PartialEq)]
+struct DesiredSpeed {
+    value: f64,
+}
+duan::intent!(DesiredSpeed);
+```
 
-// 域在 on_attach 中检查标记，而非推断缺失
-fn on_attach(&mut self, entity: &Entity) {
-    if entity.has_component::<StaticBody>() {
-        self.ground_id = Some(entity.id);
+- `Belief`：实体本地认知，只能由实体读写，不进入快照。
+- `Intent`：实体表达意图，域在 `S1` 读取。
+- `Reality`：域裁定事实，实体和域通过稳定快照读取。
+
+## 用 Entity::bundle 定义初始状态
+
+实体通过 `Entity` trait 定义初始组件和本地决策：
+
+```rust
+struct Ship;
+
+impl Entity for Ship {
+    fn bundle() -> impl ComponentBundle + Send + 'static {
+        (
+            Health { value: 100.0 },
+            DesiredSpeed { value: 0.0 },
+        )
+    }
+
+    fn tick(ctx: &mut EntityContext) {
+        let desired = ctx
+            .snapshot()
+            .get::<Health>(ctx.id())
+            .map(|health| if health.value > 50.0 { 10.0 } else { 4.0 })
+            .unwrap_or(0.0);
+
+        ctx.set(DesiredSpeed { value: desired });
     }
 }
 ```
 
-标记组件是零大小类型（ZST），没有运行时开销，只在类型系统和组件存储中占有一个槽位。
+`tick()` 只负责实体本地认知和意图，不应承担领域裁决。
 
-## 域内状态 vs 组件状态
+## 域读快照写事实
 
-域内状态和实体组件状态有明确的语义边界，选择哪种存储取决于数据的归属。
-
-**组件状态**：属于实体的属性，对所有域可见，描述实体"是什么"。
+域读取 `Reads` 快照，写入 `Writes` 活跃存储：
 
 ```rust
-// 位置、速度、质量——这些是实体自身的属性
-pub struct Position { pub x: f64, pub y: f64, pub z: f64 }
-pub struct Velocity { pub vx: f64, pub vy: f64, pub vz: f64 }
-```
+struct MotionDomain;
 
-**域内状态**：属于该域对实体的私有记录，描述"从这个域的视角看，该实体的历史或中间状态"。
+impl Domain for MotionDomain {
+    type Writes = duan::component_set!(Velocity);
+    type Reads = duan::component_set!(DesiredSpeed);
+    type After = duan::domain_set!();
 
-```rust
-pub struct CollisionRules {
-    // 域私有：碰撞域记录实体上一帧的位置，用于穿越检测
-    // 这不是实体的属性，而是碰撞域的计算辅助信息
-    prev_y: HashMap<EntityId, f64>,
+    fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
+        let intents: Vec<_> = ctx
+            .each::<DesiredSpeed>()
+            .map(|(id, speed)| (id, speed.value))
+            .collect();
 
-    // 域私有：缓存的地面实体 ID，避免每帧重新查找
-    ground_id: Option<EntityId>,
-}
-```
-
-**判断规则**：
-- 如果其他域也需要这个数据 → 放组件
-- 如果数据只服务于本域的计算 → 放域内状态
-- 实体销毁时，域内状态应在 `on_detach` 中清理
-
-## compute 中的借用模式
-
-Rust 借用检查器要求在同一作用域内不能同时持有不可变引用和可变引用。在 `compute` 中，读取实体数据后再写回时，需要先提取数据到局部变量：
-
-```rust
-fn compute(&mut self, ctx: &mut DomainContext) {
-    // 先 collect，释放对 own_entities 的借用
-    let entity_ids: Vec<EntityId> = ctx.own_entity_ids().collect();
-
-    for entity_id in entity_ids {
-        // 阶段一：只读借用，提取到局部变量
-        let (x, y, vx, vy) = {
-            let entity = match ctx.entities.get(entity_id) {
-                Some(e) => e,
-                None => continue,
-            };
-            let pos = match entity.get_component::<Position>() {
-                Some(p) => p,
-                None => continue,
-            };
-            let vel = match entity.get_component::<Velocity>() {
-                Some(v) => v,
-                None => continue,
-            };
-            (pos.x, pos.y, vel.vx, vel.vy)
-        }; // 只读借用在此结束
-
-        // 阶段二：计算新值
-        let new_x = x + vx * ctx.dt;
-        let new_y = y + vy * ctx.dt;
-
-        // 阶段三：可变借用，写回结果
-        if let Some(entity) = ctx.entities.get_mut(entity_id) {
-            if let Some(pos) = entity.get_component_mut::<Position>() {
-                pos.x = new_x;
-                pos.y = new_y;
+        for (id, speed) in intents {
+            if let Some(velocity) = ctx.get_mut::<Velocity>(id) {
+                velocity.vx = speed;
             }
         }
     }
 }
 ```
 
-这是处理 Rust 所有权约束的标准写法，不是框架附加的限制。
+先收集快照值到局部变量，再写活跃存储，是最稳妥的借用模式。
 
-## 自定义事件的 downcast
+## 热路径双组件写入
 
-处理自定义事件时，使用 `downcast<T>()` 方法代替手写 `as_any().downcast_ref::<T>()`：
+当域需要同时写两个 `Writes` 组件时，优先使用 `ctx.get_pair_mut::<A, B>(id)`，避免在同一实体上反复 `get_mut()`：
 
 ```rust
-world.step_with(dt, |event: &dyn CustomEvent, _world| {
-    // 推荐写法
-    if let Some(c) = event.downcast::<GroundCollisionEvent>() {
-        println!("碰撞速度: {:.2} m/s", c.impact_velocity);
+if let Some((pos, vel)) = ctx.get_pair_mut::<Position, Velocity>(id) {
+    pos.x += vel.vx * delta_time;
+    pos.y += vel.vy * delta_time;
+}
+```
+
+如果后续还要写第三个组件，先限制双组件借用作用域：
+
+```rust
+let speed = {
+    let Some((pos, vel)) = ctx.get_pair_mut::<Position, Velocity>(id) else {
+        return;
+    };
+    pos.x += vel.vx * delta_time;
+    pos.y += vel.vy * delta_time;
+    (vel.vx * vel.vx + vel.vy * vel.vy).sqrt()
+};
+
+if let Some(seeker) = ctx.get_mut::<SeekerState>(id) {
+    seeker.traveled += speed * delta_time;
+}
+```
+
+## 用事件表达发生了什么
+
+事件应自包含，方便日志、回放和测试：
+
+```rust
+struct FireEvent {
+    shooter: EntityId,
+    target: EntityId,
+}
+
+impl Event for FireEvent {
+    fn event_name(&self) -> &'static str {
+        "fire"
     }
-});
+}
 ```
 
-## 域名与实体声明的一致性
-
-域注册和实体归属声明都使用字符串，拼写错误只有运行时才能发现（debug 模式下会 panic）。建议将域名定义为常量，统一管理：
+域发出事件：
 
 ```rust
-// 在域模块中定义常量
-pub const DOMAIN_MOTION: &str = "motion";
-pub const DOMAIN_COLLISION: &str = "collision";
-
-// 注册和声明都引用同一个常量
-world.register_domain(DOMAIN_MOTION, MotionRules::earth());
-
-Entity::new("ball")
-    .with_domain(DOMAIN_MOTION)
-    .with_domain(DOMAIN_COLLISION)
+ctx.emit(FireEvent { shooter, target });
 ```
 
-## 事件处理器编写建议
-
-- **保持简单**：只做与该事件直接相关的操作。复杂的跨实体计算应在域的 `compute` 中完成，处理器只负责把计算结果写入状态
-- **事件数据应自包含**：处理器所需的信息应由域在发出事件时一并打包，避免处理器反查大量外部数据
-- **不能调用域的服务接口**：事件处理阶段域上下文不可用；若处理器需要某个判断结果，应由域在计算时将其包含在事件数据中
-
-## WorldBuilder 链式配置
-
-推荐使用 WorldBuilder 的链式 API 在一处完成世界配置，`build()` 会自动验证域依赖关系：
+Reaction 响应事件：
 
 ```rust
-let mut world = World::builder()
-    .time_scale(1.0)
-    .with_domain("motion", MotionRules::earth())
-    .with_domain("collision", CollisionRules::new())
-    .build(); // 此处若有循环依赖会立即 panic，而不是在首帧运行时才发现
+struct SpawnMissile;
+
+impl Reaction<FireEvent> for SpawnMissile {
+    fn react(&mut self, event: &FireEvent, world: &mut World) {
+        let missile = world.spawn::<Missile>();
+        world.event_debug_for(missile, "combat", "missile spawned");
+        let _ = event;
+    }
+}
 ```
 
-也可以在 `build()` 后继续调用 `register_domain`，两种方式等价，按需混用。
+在 `step` 内，`world.spawn::<Missile>()` 会预留 ID，并在 command commit point 落地。
+
+## 用 install 函数组织模块
+
+大型项目不要把所有注册写在入口里：
+
+```rust
+pub fn install(builder: WorldBuilder) -> WorldBuilder {
+    builder
+        .domain(MotionDomain)
+        .on::<FireEvent>(SpawnMissile)
+}
+```
+
+入口组合模块：
+
+```rust
+let world = World::builder()
+    .apply(motion::install)
+    .apply(combat::install)
+    .build();
+```
+
+## 测试和基准入口
+
+行为测试优先使用 `World::step`、`World::get`、`World::is_alive` 和 Observer 采集事件侧结果。
+
+性能基准使用：
+
+```powershell
+cargo bench --bench world_step_bench -- --noplot
+```

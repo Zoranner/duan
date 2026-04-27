@@ -9,6 +9,7 @@ pub use builder::WorldBuilder;
 
 use std::any::TypeId;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::diagnostics::{FramePhase, LogContext, LogLevel, LoggerHandle};
 use crate::domain::AnyDomain;
@@ -17,27 +18,31 @@ use crate::entity::{
     dispatch_tick, ComponentBundle, Entity, EntityRecord, Lifecycle, PendingSpawn,
 };
 use crate::event::{AnyObserver, AnyReaction, EventBuffer};
+use crate::runtime::commands::{CommandBuffer, WorldCommand};
 use crate::runtime::scheduler::Scheduler;
 use crate::runtime::timers::{TimeClock, Timer, TimerCallback, TimerManager};
-use crate::storage::Storage;
+use crate::storage::{FrozenStorage, Storage};
 
 // ──── World ───────────────────────────────────────────────────────────────
 
 /// 仿真世界
 ///
-/// 顶层容器，驱动 5 阶段仿真循环。通过 [`World::builder()`] 构建。
+/// 顶层容器，驱动执行契约定义的仿真循环。通过 [`World::builder()`] 构建。
 pub struct World {
     pub(crate) clock: TimeClock,
     pub(crate) storage: Storage,
+    pub(crate) stable_snapshot: Arc<FrozenStorage>,
     pub(crate) entities: HashMap<EntityId, EntityRecord>,
     pub(crate) allocator: EntityAllocator,
     pub(crate) domains: Vec<Box<dyn AnyDomain>>,
     pub(crate) scheduler: Scheduler,
     pub(crate) events: EventBuffer,
+    pub(crate) command_buffer: CommandBuffer,
     pub(crate) timer_manager: TimerManager,
     pub(crate) reactions: HashMap<TypeId, Vec<Box<dyn AnyReaction>>>,
     pub(crate) observers: HashMap<TypeId, Vec<Box<dyn AnyObserver>>>,
     pub(crate) logger: LoggerHandle,
+    pub(crate) in_step: bool,
 }
 
 impl World {
@@ -53,27 +58,23 @@ impl World {
 
     /// 生成实体
     ///
-    /// 立即分配 EntityId，应用 Bundle 写入组件，注册到实体表。
+    /// 在帧外调用时立即落地；在 step 内调用时会预留 EntityId 并延迟到 command commit point 生效。
     pub fn spawn<E: Entity>(&mut self) -> EntityId {
-        let id = self.allocator.allocate();
-        let bundle = E::bundle();
-        bundle.apply(id, &mut self.storage);
-        self.entities.insert(
-            id,
-            EntityRecord {
-                id,
-                lifecycle: Lifecycle::Active,
-                tick_fn: dispatch_tick::<E>,
-            },
-        );
-        id
+        self.spawn_with_pending(PendingSpawn::new::<E>(E::bundle()))
     }
 
     /// 生成实体并附加额外组件（覆盖 bundle 中的同类组件）
-    pub fn spawn_with<E: Entity>(&mut self, extra: impl ComponentBundle) -> EntityId {
-        let id = self.spawn::<E>();
-        extra.apply(id, &mut self.storage);
-        id
+    pub fn spawn_with<E: Entity>(
+        &mut self,
+        extra: impl ComponentBundle + Send + 'static,
+    ) -> EntityId {
+        self.spawn_with_pending(PendingSpawn {
+            apply_fn: Box::new(move |id, storage| {
+                E::bundle().apply(id, storage);
+                extra.apply(id, storage);
+            }),
+            tick_fn: dispatch_tick::<E>,
+        })
     }
 
     /// 生成实体，通过闭包构造额外组件（支持依赖 EntityId 的初始化）
@@ -84,28 +85,27 @@ impl World {
     /// 主要用于 Reaction 中需要将 EntityId 编码进组件的场景。
     pub fn spawn_with_fn<E: Entity, B: ComponentBundle, F>(&mut self, f: F) -> EntityId
     where
-        F: FnOnce(EntityId) -> B,
+        F: FnOnce(EntityId) -> B + Send + 'static,
     {
-        let id = self.spawn::<E>();
-        let extra = f(id);
-        extra.apply(id, &mut self.storage);
-        id
+        self.spawn_with_pending(PendingSpawn {
+            apply_fn: Box::new(move |id, storage| {
+                E::bundle().apply(id, storage);
+                f(id).apply(id, storage);
+            }),
+            tick_fn: dispatch_tick::<E>,
+        })
     }
 
-    /// 销毁实体（立即执行）
+    /// 销毁实体。
     ///
-    /// 实体组件从存储移除，定时器取消，实体记录标记为 Destroyed。
+    /// 在帧外调用时立即执行；在 step 内调用时会延迟到统一 command commit point。
     pub fn destroy(&mut self, id: EntityId) {
-        if let Some(rec) = self.entities.get_mut(&id) {
-            rec.lifecycle = Lifecycle::Destroying;
-        } else {
+        if self.in_step {
+            self.command_buffer.push(WorldCommand::Destroy(id));
             return;
         }
-        self.storage.remove_entity(id);
-        self.timer_manager.remove_entity(id);
-        if let Some(rec) = self.entities.get_mut(&id) {
-            rec.lifecycle = Lifecycle::Destroyed;
-        }
+        self.destroy_immediate(id);
+        self.refresh_stable_snapshot();
     }
 
     /// 销毁实体（带过渡期，过渡期结束后移除）
@@ -320,8 +320,9 @@ impl World {
 
     /// 执行一步仿真
     ///
-    /// 运行完整的 5 阶段循环，在 Phase 4 将帧内事件分发到所有已注册的
-    /// 反应器（[`crate::Reaction`]）和观察器（[`crate::Observer`]）。
+    /// 运行完整的执行契约循环，在事件分发阶段调用所有已注册的
+    /// 反应器（[`crate::Reaction`]）和观察器（[`crate::Observer`]），
+    /// 并在后续 command commit point 统一落地生命周期副作用。
     pub fn step(&mut self, delta_time: f64) {
         step::run(self, delta_time);
     }
@@ -357,41 +358,39 @@ impl World {
         self.timer_manager.cancel(entity_id, timer_id);
     }
 
-    // ──── 内部：处理 pending 操作 ────────────────────────────────────────
+    pub(crate) fn commit_commands(&mut self) {
+        let commands = self.command_buffer.drain();
+        let mut spawn_count = 0;
+        let mut destroy_count = 0;
 
-    pub(crate) fn flush_pending(
-        &mut self,
-        pending_spawns: Vec<PendingSpawn>,
-        pending_destroys: Vec<EntityId>,
-    ) {
-        let spawn_count = pending_spawns.len();
-        let destroy_count = pending_destroys.len();
-
-        for ps in pending_spawns {
-            let id = self.allocator.allocate();
-            (ps.apply_fn)(id, &mut self.storage);
-            self.entities.insert(
-                id,
-                EntityRecord {
-                    id,
-                    lifecycle: Lifecycle::Active,
-                    tick_fn: ps.tick_fn,
-                },
-            );
+        for command in commands {
+            match command {
+                WorldCommand::Spawn { id, pending } => {
+                    spawn_count += 1;
+                    let spawn_id = if id.raw() == 0 {
+                        self.allocator.allocate()
+                    } else {
+                        id
+                    };
+                    self.spawn_pending_immediate(spawn_id, pending);
+                }
+                WorldCommand::Destroy(id) => {
+                    destroy_count += 1;
+                    self.destroy_immediate(id);
+                }
+            }
         }
 
-        for id in pending_destroys {
-            self.destroy(id);
-        }
-
-        if spawn_count > 0 || destroy_count > 0 {
+        if (spawn_count > 0 || destroy_count > 0) && self.logger().enabled(LogLevel::Debug) {
+            let message =
+                format!("commit_commands: spawned={spawn_count} destroyed={destroy_count}");
             self.emit_at(
                 LogLevel::Debug,
                 FramePhase::StepEnd,
                 0.0,
                 None,
                 "duan::lifecycle",
-                &format!("flush_pending: spawned={spawn_count} destroyed={destroy_count}"),
+                &message,
             );
         }
     }
@@ -406,16 +405,17 @@ impl World {
         let count = destroyed.len();
         for id in destroyed {
             self.entities.remove(&id);
-            self.storage.remove_entity(id);
+            self.allocator.deallocate(id);
         }
-        if count > 0 {
+        if count > 0 && self.logger().enabled(LogLevel::Debug) {
+            let message = format!("cleanup_destroyed: removed={count}");
             self.emit_at(
                 LogLevel::Debug,
                 FramePhase::StepEnd,
                 0.0,
                 None,
                 "duan::lifecycle",
-                &format!("cleanup_destroyed: removed={count}"),
+                &message,
             );
         }
     }
@@ -425,38 +425,89 @@ impl World {
         let fired = self.timer_manager.check(time);
 
         let fired_count = fired.len();
-        if fired_count > 0 {
+        if fired_count > 0 && self.logger().enabled(LogLevel::Debug) {
+            let message = format!("timer fired: count={fired_count}");
             self.emit_at(
                 LogLevel::Debug,
                 FramePhase::TimerDispatch,
                 0.0,
                 None,
                 "duan::timer",
-                &format!("timer fired: count={fired_count}"),
+                &message,
             );
         }
 
         for evt in fired {
             match evt.callback {
                 TimerCallback::SelfDestruct => {
-                    if let Some(rec) = self.entities.get_mut(&evt.entity_id) {
-                        rec.lifecycle = Lifecycle::Destroyed;
-                    } else {
+                    if self.entities.contains_key(&evt.entity_id) {
+                        self.command_buffer
+                            .push(WorldCommand::Destroy(evt.entity_id));
+                    } else if self.logger().enabled(LogLevel::Warn) {
+                        let message = format!(
+                            "SelfDestruct timer fired but entity {} not found",
+                            evt.entity_id
+                        );
                         self.emit_at(
                             LogLevel::Warn,
                             FramePhase::TimerDispatch,
                             0.0,
                             Some(evt.entity_id),
                             "duan::timer",
-                            &format!(
-                                "SelfDestruct timer fired but entity {} not found",
-                                evt.entity_id
-                            ),
+                            &message,
                         );
                     }
                 }
             }
         }
+    }
+
+    fn spawn_with_pending(&mut self, pending: PendingSpawn) -> EntityId {
+        let id = self.allocator.allocate();
+        if self.in_step {
+            self.command_buffer
+                .push(WorldCommand::Spawn { id, pending });
+            return id;
+        }
+
+        self.spawn_pending_immediate(id, pending);
+        self.refresh_stable_snapshot();
+        id
+    }
+
+    fn spawn_pending_immediate(&mut self, id: EntityId, pending: PendingSpawn) {
+        (pending.apply_fn)(id, &mut self.storage);
+        self.entities.insert(
+            id,
+            EntityRecord {
+                id,
+                lifecycle: Lifecycle::Active,
+                tick_fn: pending.tick_fn,
+            },
+        );
+    }
+
+    pub(crate) fn destroy_immediate(&mut self, id: EntityId) {
+        if let Some(rec) = self.entities.get_mut(&id) {
+            if !rec.lifecycle.is_alive() {
+                return;
+            }
+            rec.lifecycle = Lifecycle::Destroying;
+        } else {
+            return;
+        }
+
+        self.storage.remove_entity(id);
+        self.timer_manager.remove_entity(id);
+
+        if let Some(rec) = self.entities.get_mut(&id) {
+            rec.lifecycle = Lifecycle::Destroyed;
+        }
+    }
+
+    pub(crate) fn refresh_stable_snapshot(&mut self) {
+        self.stable_snapshot = Arc::new(self.storage.freeze_visible());
+        self.storage.clear_dirty_visible();
     }
 }
 

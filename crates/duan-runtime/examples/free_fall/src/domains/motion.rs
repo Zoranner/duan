@@ -56,14 +56,6 @@ impl Domain for MotionDomain {
         let ids: Vec<_> = ctx.each_mut::<Velocity>().map(|(id, _)| id).collect();
 
         for id in ids {
-            // 当帧存储：读取 position / velocity 当前值
-            let Some((x, y)) = ctx.get_mut::<Position>(id).map(|p| (p.x, p.y)) else {
-                continue;
-            };
-            let Some((vy, vx)) = ctx.get_mut::<Velocity>(id).map(|v| (v.vy, v.vx)) else {
-                continue;
-            };
-
             // 快照读取：小球的意图弹性系数（Intent，由 Ball::tick() 在 Phase 2 写入）
             // 与地面弹性系数相乘，体现实体意图和物理参数的共同作用
             let ball_restitution = ctx
@@ -72,39 +64,44 @@ impl Domain for MotionDomain {
                 .unwrap_or(0.8);
             let restitution = ball_restitution * ground_restitution;
 
-            // Phase 1：半隐式欧拉积分
-            let vy_new = vy - gravity * delta_time;
-            let y_new = y + vy_new * delta_time;
-            let x_new = x + vx * delta_time;
-
             // 每帧先重置 DidBounce（默认无弹跳）
             ctx.insert(id, DidBounce { value: false });
 
-            if y_new <= 0.0 && vy_new < 0.0 {
-                // 碰撞响应：贴地 + 弹性反射
-                if let Some(pos) = ctx.get_mut::<Position>(id) {
+            let mut collision = None;
+            {
+                let Some((pos, vel)) = ctx.get_pair_mut::<Position, Velocity>(id) else {
+                    continue;
+                };
+                let x = pos.x;
+                let y = pos.y;
+                let vx = vel.vx;
+                let vy = vel.vy;
+
+                // Phase 1：半隐式欧拉积分
+                let vy_new = vy - gravity * delta_time;
+                let y_new = y + vy_new * delta_time;
+                let x_new = x + vx * delta_time;
+
+                if y_new <= 0.0 && vy_new < 0.0 {
+                    // 碰撞响应：贴地 + 弹性反射
                     pos.x = x_new;
                     pos.y = 0.0;
-                }
-                if let Some(vel) = ctx.get_mut::<Velocity>(id) {
                     vel.vy = -vy_new * restitution;
-                }
-
-                ctx.insert(id, DidBounce { value: true });
-
-                ctx.emit(GroundCollisionEvent {
-                    impact_velocity: vy_new,
-                    restitution,
-                });
-            } else {
-                // 正常积分写回
-                if let Some(pos) = ctx.get_mut::<Position>(id) {
+                    collision = Some((vy_new, restitution));
+                } else {
+                    // 正常积分写回
                     pos.x = x_new;
                     pos.y = y_new;
-                }
-                if let Some(vel) = ctx.get_mut::<Velocity>(id) {
                     vel.vy = vy_new;
                 }
+            }
+
+            if let Some((impact_velocity, restitution)) = collision {
+                ctx.insert(id, DidBounce { value: true });
+                ctx.emit(GroundCollisionEvent {
+                    impact_velocity,
+                    restitution,
+                });
             }
         }
     }

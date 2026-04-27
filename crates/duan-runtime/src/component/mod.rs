@@ -88,7 +88,7 @@ pub trait Belief: EntityWritable {}
 ///
 /// 实体对外表达的意志与诉求（意图数据）：
 /// - 实体 `tick()` 可写（当前帧）
-/// - 域 `compute()` 可读（从快照，上帧值，只读）
+/// - 域 `compute()` 可读（从阶段快照 `S1`，只读）
 /// - [`Snapshot`](crate::Snapshot) 中可见（只读）
 ///
 /// 适用于实体希望驱动的行为，如移动命令、攻击意图等。
@@ -98,7 +98,7 @@ pub trait Intent: EntityWritable {}
 ///
 /// 由域权威写入的客观世界内容：
 /// - 域 `compute()` 中声明 `Writes` 的域可独占写入
-/// - 实体 `tick()` 可读（从快照，上帧值，只读）
+/// - 实体 `tick()` 可读（从阶段快照 `S0`，只读）
 /// - [`Snapshot`](crate::Snapshot) 中可见（只读）
 ///
 /// 适用于由物理、战斗等域权威裁定的结果，如位置、速度、生命值等。

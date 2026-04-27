@@ -52,11 +52,7 @@ fn main() {
 
     // ── 生成实体 ───────────────────────────────────────────────────────────
     // 地面（y=0）：StaticBody 标记使运动域跳过此实体
-    world.spawn_with::<Ground>((
-        Position::new(0.0, 0.0),
-        StaticBody,
-        Collider::new(0.8),
-    ));
+    world.spawn_with::<Ground>((Position::new(0.0, 0.0), StaticBody, Collider::new(0.8)));
 
     // 小球：从初始高度自由落体；BounceCount（认知 Belief）由 Ball::bundle() 提供默认值
     let ball_id = world.spawn_with::<Ball>((

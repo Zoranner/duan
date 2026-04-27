@@ -11,6 +11,7 @@ use crate::diagnostics::{FramePhase, LogContext, LoggerHandle};
 use crate::entity::id::EntityId;
 use crate::entity::{Entity, PendingSpawn};
 use crate::event::{Event, EventBuffer};
+use crate::runtime::commands::{CommandBuffer, WorldCommand};
 use crate::runtime::timers::TimeClock;
 use crate::snapshot::Snapshot;
 use crate::storage::Storage;
@@ -24,15 +25,14 @@ use std::marker::PhantomData;
 /// Phase 3 中框架为每个域创建此上下文。
 /// 类型参数 `D` 使编译器能在调用 `get`/`get_mut`/`each` 时验证约束：
 ///
-/// - `get<T: InReads<D>>` / `each<T: InReads<D>>` → 从快照读取（上帧值）
+/// - `get<T: InReads<D>>` / `each<T: InReads<D>>` → 从阶段快照 `S1` 读取
 /// - `get_mut<T: InWrites<D>>` → 写入活跃存储（当前帧）
 pub struct DomainContext<'w, D: Domain> {
     /// 当前帧活跃存储（仅写 Writes 类型）
     pub(crate) storage: &'w mut Storage,
-    /// 上帧快照（仅读 Reads 类型）
+    /// 阶段快照（仅读 Reads 类型）
     pub(crate) snapshot: &'w Snapshot,
-    pub(crate) pending_spawns: &'w mut Vec<PendingSpawn>,
-    pub(crate) pending_destroys: &'w mut Vec<EntityId>,
+    pub(crate) commands: &'w mut CommandBuffer,
     pub(crate) events: &'w mut EventBuffer,
     /// 仿真时钟（只读）
     pub(crate) clock: &'w TimeClock,
@@ -68,18 +68,18 @@ impl<'w, D: Domain> DomainContext<'w, D> {
         }
     }
 
-    // ──── 从快照读取（只读，上帧值）────────────────────────────────────
+    // ──── 从快照读取（只读，阶段稳定视图）──────────────────────────────
 
-    /// 遍历快照中所有拥有组件 T 的实体（只读，上帧值）
+    /// 遍历快照中所有拥有组件 T 的实体（只读，阶段稳定视图）
     ///
-    /// 读取的是意图或事实（`Intent` / `Reality`）的上帧快照，不受本帧其他域写入影响。
+    /// 读取的是意图或事实（`Intent` / `Reality`）的 `S1` 快照，不受本帧其他域写入影响。
     /// 若 `T` 未在 `D::Reads` 中声明，会在运行时 panic。
     pub fn each<T: Component>(&self) -> impl Iterator<Item = (EntityId, &T)> {
         Self::assert_read_declared::<T>();
         self.snapshot.iter::<T>()
     }
 
-    /// 从快照读取指定实体的组件 T（只读，上帧值）
+    /// 从快照读取指定实体的组件 T（只读，阶段稳定视图）
     ///
     /// 若 `T` 未在 `D::Reads` 中声明，会在运行时 panic。
     pub fn get<T: Component>(&self, id: EntityId) -> Option<&T> {
@@ -101,6 +101,18 @@ impl<'w, D: Domain> DomainContext<'w, D> {
     pub fn get_mut<T: Component>(&mut self, id: EntityId) -> Option<&mut T> {
         Self::assert_write_declared::<T>();
         self.storage.get_mut::<T>(id)
+    }
+
+    /// 获取指定实体两个不同组件的可变引用（写入当前帧）
+    ///
+    /// 若任一类型未在 `D::Writes` 中声明，会在运行时 panic。
+    pub fn get_pair_mut<A: Component, B: Component>(
+        &mut self,
+        id: EntityId,
+    ) -> Option<(&mut A, &mut B)> {
+        Self::assert_write_declared::<A>();
+        Self::assert_write_declared::<B>();
+        self.storage.get_pair_mut::<A, B>(id)
     }
 
     /// 写入指定实体的组件 T（当前帧）
@@ -131,16 +143,23 @@ impl<'w, D: Domain> DomainContext<'w, D> {
 
     // ──── 生命周期命令 ───────────────────────────────────────────────────
 
-    /// 请求生成新实体（Phase 5 执行）
+    /// 请求生成新实体
+    ///
+    /// 生命周期命令会在本帧的统一 command commit point 落地。
     pub fn spawn<E: Entity>(&mut self) -> EntityId {
         let bundle = E::bundle();
-        self.pending_spawns.push(PendingSpawn::new::<E>(bundle));
+        self.commands.push(WorldCommand::Spawn {
+            id: EntityId::placeholder(),
+            pending: PendingSpawn::new::<E>(bundle),
+        });
         EntityId::placeholder()
     }
 
-    /// 请求销毁实体（Phase 5 执行）
+    /// 请求销毁实体
+    ///
+    /// 生命周期命令会在本帧的统一 command commit point 落地。
     pub fn destroy(&mut self, id: EntityId) {
-        self.pending_destroys.push(id);
+        self.commands.push(WorldCommand::Destroy(id));
     }
 
     // ──── 时钟快捷访问 ───────────────────────────────────────────────────

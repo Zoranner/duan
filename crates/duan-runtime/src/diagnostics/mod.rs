@@ -77,9 +77,9 @@ pub enum FramePhase {
     DomainCompute,
     /// Phase 4a：定时器触发
     TimerDispatch,
-    /// Phase 4b：事件分发
+    /// Phase 5：事件分发
     EventDispatch,
-    /// Phase 5：生命周期管理
+    /// Phase 6/7：command commit 与 cleanup
     StepEnd,
     /// 构建期（`WorldBuilder::build`、`Scheduler::build`）
     Build,

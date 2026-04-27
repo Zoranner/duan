@@ -20,7 +20,7 @@
 //!
 //! impl Entity for Soldier {
 //!     fn tick(ctx: &mut EntityContext) {
-//!         // 从快照读取生命值（事实 Reality：上帧值）
+//!         // 从快照读取生命值（事实 Reality：实体阶段读取的稳定视图）
 //!         if let Some(hp) = ctx.snapshot().get::<Health>(ctx.id()) {
 //!             if hp.current <= 0.0 {
 //!                 ctx.destroy(ctx.id());

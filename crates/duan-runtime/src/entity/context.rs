@@ -11,6 +11,7 @@ use crate::diagnostics::{FramePhase, LogContext, LoggerHandle};
 use crate::entity::id::EntityId;
 use crate::entity::{Entity, PendingSpawn};
 use crate::event::{Event, EventBuffer};
+use crate::runtime::commands::{CommandBuffer, WorldCommand};
 use crate::runtime::timers::TimeClock;
 use crate::snapshot::Snapshot;
 use crate::storage::Storage;
@@ -29,10 +30,9 @@ pub struct EntityContext<'w> {
     pub(crate) entity_id: EntityId,
     /// 当前帧活跃存储（认知/意图可读写，事实组件只读活跃值）
     pub(crate) storage: &'w mut Storage,
-    /// 上帧快照（意图与事实只读，不含认知）
+    /// 阶段快照（意图与事实只读，不含认知）
     pub(crate) snapshot: &'w Snapshot,
-    pub(crate) pending_spawns: &'w mut Vec<PendingSpawn>,
-    pub(crate) pending_destroys: &'w mut Vec<EntityId>,
+    pub(crate) commands: &'w mut CommandBuffer,
     pub(crate) events: &'w mut EventBuffer,
     /// 仿真时钟（只读）
     pub(crate) clock: &'w TimeClock,
@@ -53,7 +53,7 @@ impl<'w> EntityContext<'w> {
     /// 读取自身组件
     ///
     /// - 认知/意图（`Belief`/`Intent`）：读取当前帧活跃值
-    /// - 事实（`Reality`）：读取活跃存储（在 Entity tick 阶段与上帧快照等价，因为域计算尚未运行）
+    /// - 事实（`Reality`）：读取活跃存储（在 Entity tick 阶段与实体阶段快照 `S0` 等价，因为域计算尚未运行）
     pub fn get<T: Component>(&self) -> Option<&T> {
         self.storage.get::<T>(self.entity_id)
     }
@@ -93,18 +93,21 @@ impl<'w> EntityContext<'w> {
 
     /// 请求生成新实体
     ///
-    /// 实际 spawn 在 Phase 5 执行，返回的 EntityId 在当前帧不可用。
+    /// 生命周期命令会在本帧的统一 command commit point 落地。
     pub fn spawn<E: Entity>(&mut self) -> EntityId {
         let bundle = E::bundle();
-        self.pending_spawns.push(PendingSpawn::new::<E>(bundle));
+        self.commands.push(WorldCommand::Spawn {
+            id: EntityId::placeholder(),
+            pending: PendingSpawn::new::<E>(bundle),
+        });
         EntityId::placeholder()
     }
 
     /// 请求销毁实体
     ///
-    /// 实际销毁在 Phase 5 执行。
+    /// 生命周期命令会在本帧的统一 command commit point 落地。
     pub fn destroy(&mut self, id: EntityId) {
-        self.pending_destroys.push(id);
+        self.commands.push(WorldCommand::Destroy(id));
     }
 
     // ──── 时钟快捷访问 ───────────────────────────────────────────────────

@@ -8,7 +8,7 @@
 //!
 //! - 每种事实（`Reality`）类型只能由一个域独占写入（构建期冲突检测）
 //! - 域的计算依赖由类型系统而非字符串声明，Build 时静态分析
-//! - 域读取世界快照（上帧值），写入当前帧活跃存储
+//! - 域读取阶段快照（`S1`），写入当前帧活跃存储
 //!
 //! # 示例
 //!
@@ -54,8 +54,7 @@ use std::any::TypeId;
 pub(crate) struct ComputeResources<'a> {
     pub storage: &'a mut crate::storage::Storage,
     pub snapshot: &'a crate::snapshot::Snapshot,
-    pub pending_spawns: &'a mut Vec<crate::entity::PendingSpawn>,
-    pub pending_destroys: &'a mut Vec<crate::entity::id::EntityId>,
+    pub commands: &'a mut crate::runtime::commands::CommandBuffer,
     pub events: &'a mut crate::event::EventBuffer,
     pub clock: &'a crate::runtime::timers::TimeClock,
     pub logger: &'a crate::diagnostics::LoggerHandle,
@@ -180,8 +179,7 @@ impl<D: Domain> AnyDomain for D {
         let mut ctx = context::DomainContext {
             storage: res.storage,
             snapshot: res.snapshot,
-            pending_spawns: res.pending_spawns,
-            pending_destroys: res.pending_destroys,
+            commands: res.commands,
             events: res.events,
             clock: res.clock,
             logger: res.logger,

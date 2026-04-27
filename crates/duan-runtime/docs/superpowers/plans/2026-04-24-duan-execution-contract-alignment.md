@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Status:** Canonical Phase 0/1 execution plan. This plan is the primary implementation path for the architecture spec's `First Slice` and supersedes `2026-04-24-duan-execution-contract-and-determinism.md` for execution-contract work.
+
 **Goal:** 为 DUAN 建立统一的执行契约，实现单一生命周期提交路径，并用测试锁定新的 step / event / command 可见性语义。
 
 **Architecture:** 本计划只实现架构优化 spec 的 `First Slice`。先写 canonical contract 文档并把旧文档链接收敛到新真值，再用一组面向行为的集成测试锁定目标语义，最后引入 `CommandBuffer` 最小骨架，把 `EntityContext`、`DomainContext`、Timer 和 Reaction 的生命周期副作用统一为显式命令，并在单一 commit point 落地。

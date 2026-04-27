@@ -31,6 +31,7 @@ DUAN 是一个通用仿真体系框架，采用**权威域架构（Domain-Author
 ### 架构
 
 - [架构概览](./architecture/overview.md) — 职责分层、系统组成与数据流
+- [执行契约](./architecture/execution-contract.md) — 运行时 phases、快照可见性和命令提交语义
 - [仿真循环](./architecture/simulation-loop.md) — 每帧的执行流程
 - [设计哲学](./architecture/philosophy.md) — 权威域架构的核心思想与设计权衡
 

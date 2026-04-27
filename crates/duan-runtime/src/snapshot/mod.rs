@@ -1,7 +1,7 @@
 //! 世界快照
 //!
-//! [`Snapshot`] 是 Phase 2（Entity tick）开始前对世界的只读冻结截面（README：快照 / `Snapshot`）。
-//! 它提供只读的跨实体视图，确保同一帧内所有实体的感知基于一致的「上帧终态」。
+//! [`Snapshot`] 是阶段性的只读冻结截面（README：快照 / `Snapshot`）。
+//! 它提供只读的跨实体视图，确保同一阶段内所有读取都基于一致的稳定视图。
 //!
 //! # 可见性规则
 //!
@@ -14,41 +14,32 @@
 //! 认知（`Belief`）类型不进入快照，因此域和其他实体无法访问另一实体的认知数据。
 
 use crate::entity::id::EntityId;
-use crate::storage::Storage;
+use crate::storage::FrozenStorage;
 use crate::Component;
+use std::sync::Arc;
 
-/// 世界快照（只读冻结副本，README：快照 / `Snapshot`）
+/// 世界快照（只读冻结视图，README：快照 / `Snapshot`）
 ///
-/// Phase 2 开始前由框架自动构建，在 Phase 2 和 Phase 3 期间保持不变。
-/// Phase 2 中实体经 [`EntityContext::snapshot`](crate::entity::context::EntityContext::snapshot) 读取与本结构一致的只读视图；
-/// Phase 3 中域经 [`DomainContext::get`](crate::domain::context::DomainContext::get) 与
-/// [`DomainContext::each`](crate::domain::context::DomainContext::each) 间接读快照（不直接持有 `Snapshot` 引用）。
+/// 框架会在实体阶段前构建 `S0`，在域阶段前构建 `S1`。
+/// 实体与域都只会读取各自阶段绑定的快照；同一快照在该阶段内保持不变。
 pub struct Snapshot {
-    storage: Storage,
+    storage: Arc<FrozenStorage>,
 }
 
 impl Snapshot {
-    /// 从当前世界存储构建快照（自动排除 Belief 类型）
-    pub(crate) fn build(storage: &Storage) -> Self {
-        Self {
-            storage: storage.clone_for_snapshot(),
-        }
+    pub(crate) fn from_frozen(storage: Arc<FrozenStorage>) -> Self {
+        Self { storage }
     }
 
-    /// 获取指定实体的 Intent 或 Reality 组件（只读）
-    ///
-    /// Belief 类型不在快照中，调用时会返回 None。
     pub fn get<T: Component>(&self, id: EntityId) -> Option<&T> {
         self.storage.get::<T>(id)
     }
 
-    /// 遍历所有实体的某个 Intent 或 Reality 组件（只读）
     pub fn iter<T: Component>(&self) -> impl Iterator<Item = (EntityId, &T)> {
         self.storage.iter::<T>()
     }
 
-    /// 检查指定实体是否具有某个组件
     pub fn contains<T: Component>(&self, id: EntityId) -> bool {
-        self.storage.contains_component::<T>(id)
+        self.storage.contains::<T>(id)
     }
 }

@@ -2,17 +2,27 @@
 //!
 //! 按组件类型密集存储，提供 O(1) 访问和良好的缓存局部性。
 
+mod dirty;
+mod frozen;
+
 use crate::entity::id::EntityId;
 use crate::{Component, ComponentKind};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
+use std::sync::Arc;
+
+pub use dirty::DirtySet;
+pub use frozen::{AnyFrozenStorage, FrozenComponentStorage, FrozenIter, FrozenStorage};
 
 // ──── AnyStorage：类型擦除的组件存储接口 ─────────────────────────────────
 
 pub(crate) trait AnyStorage: Send + Sync {
     fn remove_entity(&mut self, id: EntityId);
+    fn kind(&self) -> ComponentKind;
+    fn storage_type_id(&self) -> TypeId;
     fn clone_box(&self) -> Box<dyn AnyStorage>;
     fn clone_for_snapshot_box(&self) -> Option<Box<dyn AnyStorage>>;
+    fn freeze_box(&self) -> Option<Arc<dyn AnyFrozenStorage>>;
     fn as_any(&self) -> &dyn Any;
     fn as_any_mut(&mut self) -> &mut dyn Any;
 }
@@ -51,10 +61,8 @@ impl<T: Component> ComponentStorage<T> {
         self.ensure_sparse(idx);
 
         if let Some(slot) = self.sparse[idx] {
-            // 已存在：原地替换
             self.dense[slot as usize] = value;
         } else {
-            // 新增：追加到密集数组
             let slot = self.dense.len() as u32;
             self.dense.push(value);
             self.dense_ids.push(id);
@@ -89,10 +97,8 @@ impl<T: Component> ComponentStorage<T> {
         let last = self.dense.len() - 1;
 
         if slot != last {
-            // swap-remove：将末尾元素移到被删槽位
             self.dense.swap(slot, last);
             self.dense_ids.swap(slot, last);
-            // 更新移动元素的 sparse 指针
             let moved_id = self.dense_ids[slot];
             self.sparse[moved_id.local_index() as usize] = Some(slot as u32);
         }
@@ -132,6 +138,14 @@ impl<T: Component> AnyStorage for ComponentStorage<T> {
         self.remove(id);
     }
 
+    fn kind(&self) -> ComponentKind {
+        T::KIND
+    }
+
+    fn storage_type_id(&self) -> TypeId {
+        TypeId::of::<T>()
+    }
+
     fn clone_box(&self) -> Box<dyn AnyStorage> {
         Box::new(ComponentStorage {
             dense: self.dense.clone(),
@@ -145,6 +159,18 @@ impl<T: Component> AnyStorage for ComponentStorage<T> {
             return None;
         }
         Some(self.clone_box())
+    }
+
+    fn freeze_box(&self) -> Option<Arc<dyn AnyFrozenStorage>> {
+        if T::KIND == ComponentKind::Belief {
+            return None;
+        }
+
+        Some(Arc::new(FrozenComponentStorage {
+            dense: Arc::new(self.dense.clone()),
+            dense_ids: Arc::new(self.dense_ids.clone()),
+            sparse: Arc::new(self.sparse.clone()),
+        }))
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -164,12 +190,14 @@ impl<T: Component> AnyStorage for ComponentStorage<T> {
 /// 提供统一的类型安全 get/insert/remove 接口。
 pub struct Storage {
     storages: HashMap<TypeId, Box<dyn AnyStorage>>,
+    dirty: DirtySet,
 }
 
 impl Storage {
     pub fn new() -> Self {
         Self {
             storages: HashMap::new(),
+            dirty: DirtySet::default(),
         }
     }
 
@@ -191,6 +219,9 @@ impl Storage {
 
     pub fn insert<T: Component>(&mut self, id: EntityId, value: T) {
         self.get_or_create_storage::<T>().insert(id, value);
+        if T::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(TypeId::of::<T>());
+        }
     }
 
     pub fn get<T: Component>(&self, id: EntityId) -> Option<&T> {
@@ -198,6 +229,10 @@ impl Storage {
     }
 
     pub fn get_mut<T: Component>(&mut self, id: EntityId) -> Option<&mut T> {
+        if T::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(TypeId::of::<T>());
+        }
+
         self.storages
             .get_mut(&TypeId::of::<T>())?
             .as_any_mut()
@@ -205,15 +240,56 @@ impl Storage {
             .get_mut(id)
     }
 
+    pub fn get_pair_mut<A: Component, B: Component>(
+        &mut self,
+        id: EntityId,
+    ) -> Option<(&mut A, &mut B)> {
+        let a_type = TypeId::of::<A>();
+        let b_type = TypeId::of::<B>();
+        if a_type == b_type {
+            return None;
+        }
+
+        if A::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(a_type);
+        }
+        if B::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(b_type);
+        }
+
+        let a_storage = self.storages.get_mut(&a_type)?.as_any_mut() as *mut dyn Any;
+        let b_storage = self.storages.get_mut(&b_type)?.as_any_mut() as *mut dyn Any;
+
+        // Safety:
+        // - `a_type != b_type`, so the two lookups target distinct storage slots.
+        // - Between the raw-pointer capture and use, we do not mutate the HashMap shape.
+        // - Each pointer is immediately downcast and used to fetch the same entity's components.
+        unsafe {
+            let a = (&mut *a_storage)
+                .downcast_mut::<ComponentStorage<A>>()?
+                .get_mut(id)?;
+            let b = (&mut *b_storage)
+                .downcast_mut::<ComponentStorage<B>>()?
+                .get_mut(id)?;
+            Some((a, b))
+        }
+    }
+
     pub fn remove_component<T: Component>(&mut self, id: EntityId) {
+        if T::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(TypeId::of::<T>());
+        }
+
         if let Some(s) = self.storages.get_mut(&TypeId::of::<T>()) {
             s.remove_entity(id);
         }
     }
 
-    /// 移除实体的所有组件
     pub fn remove_entity(&mut self, id: EntityId) {
         for storage in self.storages.values_mut() {
+            if storage.kind() != ComponentKind::Belief {
+                self.dirty.mark_visible(storage.storage_type_id());
+            }
             storage.remove_entity(id);
         }
     }
@@ -226,6 +302,10 @@ impl Storage {
     }
 
     pub fn iter_mut<T: Component>(&mut self) -> impl Iterator<Item = (EntityId, &mut T)> {
+        if T::KIND != ComponentKind::Belief {
+            self.dirty.mark_visible(TypeId::of::<T>());
+        }
+
         self.storages
             .get_mut(&TypeId::of::<T>())
             .and_then(|s| s.as_any_mut().downcast_mut::<ComponentStorage<T>>())
@@ -234,7 +314,6 @@ impl Storage {
             .flatten()
     }
 
-    /// 克隆当前存储作为快照（Belief 类型由调用方选择性排除）
     pub fn clone_all(&self) -> Self {
         Self {
             storages: self
@@ -242,10 +321,10 @@ impl Storage {
                 .iter()
                 .map(|(k, v)| (*k, v.clone_box()))
                 .collect(),
+            dirty: self.dirty.clone(),
         }
     }
 
-    /// 克隆快照可见的所有存储（自动排除 `Belief`）
     pub fn clone_for_snapshot(&self) -> Self {
         Self {
             storages: self
@@ -253,11 +332,58 @@ impl Storage {
                 .iter()
                 .filter_map(|(k, v)| v.clone_for_snapshot_box().map(|s| (*k, s)))
                 .collect(),
+            dirty: DirtySet::default(),
         }
+    }
+
+    pub fn freeze_visible(&self) -> FrozenStorage {
+        FrozenStorage {
+            storages: self
+                .storages
+                .iter()
+                .filter_map(|(k, v)| v.freeze_box().map(|frozen| (*k, frozen)))
+                .collect(),
+        }
+    }
+
+    pub fn freeze_visible_overlay(
+        &self,
+        stable: &Arc<FrozenStorage>,
+        dirty: &DirtySet,
+    ) -> Arc<FrozenStorage> {
+        if dirty.is_empty() {
+            return Arc::clone(stable);
+        }
+
+        let mut storages = stable.storages.clone();
+        for type_id in dirty.iter() {
+            match self
+                .storages
+                .get(type_id)
+                .and_then(|storage| storage.freeze_box())
+            {
+                Some(frozen) => {
+                    storages.insert(*type_id, frozen);
+                }
+                None => {
+                    storages.remove(type_id);
+                }
+            }
+        }
+
+        Arc::new(FrozenStorage { storages })
     }
 
     pub fn contains_component<T: Component>(&self, id: EntityId) -> bool {
         self.get_storage::<T>().is_some_and(|s| s.contains(id))
+    }
+
+    pub fn dirty_visible_types(&self) -> &DirtySet {
+        &self.dirty
+    }
+
+    pub fn clear_dirty_visible(&mut self) {
+        self.dirty.clear();
     }
 }
 
@@ -332,5 +458,87 @@ mod tests {
 
         let cloned = storage.clone_all();
         assert_eq!(cloned.get::<Pos>(id), Some(&Pos { x: 1.0, y: 2.0 }));
+    }
+
+    #[test]
+    fn test_storage_freeze_skips_belief_and_keeps_visible_components() {
+        #[derive(Clone)]
+        struct BeliefOnly;
+        crate::belief!(BeliefOnly);
+
+        let mut storage = Storage::new();
+        let id = make_id(1);
+        storage.insert(id, Pos { x: 1.0, y: 2.0 });
+        storage.insert(id, BeliefOnly);
+
+        let frozen = storage.freeze_visible();
+
+        assert!(frozen.storages.contains_key(&TypeId::of::<Pos>()));
+        assert!(!frozen.storages.contains_key(&TypeId::of::<BeliefOnly>()));
+        assert_eq!(frozen.get::<Pos>(id), Some(&Pos { x: 1.0, y: 2.0 }));
+    }
+
+    #[test]
+    fn test_storage_get_pair_mut_reads_two_distinct_components() {
+        #[derive(Clone, Debug, PartialEq)]
+        struct Vel {
+            v: f64,
+        }
+
+        impl Component for Vel {}
+
+        let mut storage = Storage::new();
+        let id = make_id(7);
+        storage.insert(id, Pos { x: 1.0, y: 2.0 });
+        storage.insert(id, Vel { v: 3.0 });
+
+        let (pos, vel) = storage.get_pair_mut::<Pos, Vel>(id).unwrap();
+        pos.x = 9.0;
+        vel.v = 8.0;
+
+        assert_eq!(storage.get::<Pos>(id).unwrap().x, 9.0);
+        assert_eq!(storage.get::<Vel>(id).unwrap().v, 8.0);
+    }
+
+    #[test]
+    fn test_storage_get_pair_mut_rejects_same_component_type() {
+        let mut storage = Storage::new();
+        let id = make_id(9);
+        storage.insert(id, Pos { x: 1.0, y: 2.0 });
+
+        assert!(storage.get_pair_mut::<Pos, Pos>(id).is_none());
+    }
+
+    #[test]
+    fn test_storage_freeze_visible_overlay_reuses_clean_types_and_refreshes_dirty_types() {
+        #[derive(Clone, Debug, PartialEq)]
+        struct Vel {
+            v: f64,
+        }
+
+        impl Component for Vel {}
+
+        let mut storage = Storage::new();
+        let id = make_id(11);
+        storage.insert(id, Pos { x: 1.0, y: 2.0 });
+        storage.insert(id, Vel { v: 3.0 });
+
+        let stable = Arc::new(storage.freeze_visible());
+        storage.clear_dirty_visible();
+
+        let stable_pos = stable.storages.get(&TypeId::of::<Pos>()).unwrap().clone();
+        let stable_vel = stable.storages.get(&TypeId::of::<Vel>()).unwrap().clone();
+
+        storage.get_mut::<Pos>(id).unwrap().x = 9.0;
+        let dirty = storage.dirty_visible_types().clone();
+
+        let overlay = storage.freeze_visible_overlay(&stable, &dirty);
+        let overlay_pos = overlay.storages.get(&TypeId::of::<Pos>()).unwrap().clone();
+        let overlay_vel = overlay.storages.get(&TypeId::of::<Vel>()).unwrap().clone();
+
+        assert!(!Arc::ptr_eq(&stable_pos, &overlay_pos));
+        assert!(Arc::ptr_eq(&stable_vel, &overlay_vel));
+        assert_eq!(overlay.get::<Pos>(id).unwrap().x, 9.0);
+        assert_eq!(overlay.get::<Vel>(id).unwrap().v, 3.0);
     }
 }

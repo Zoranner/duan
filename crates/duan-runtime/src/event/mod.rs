@@ -4,7 +4,8 @@
 //!
 //! - [`Event`]：已发生的一次变化，纯数据，不承担副作用逻辑。
 //! - [`Reaction<E>`](Reaction)（反应器）：通过 [`crate::WorldBuilder::on`] 注册，
-//!   接收特定类型事件并允许修改世界，处理仿真内副作用（生成实体、销毁实体、应用伤害等）。
+//!   接收特定类型事件并生成仿真内副作用。通过 `world.spawn*()` / `world.destroy(...)`
+//!   触发的生命周期变化会在统一 command commit point 落地。
 //! - [`Observer<E>`](Observer)（观察器）：通过 [`crate::WorldBuilder::observe`] 注册，
 //!   只读消费事件，用于统计、日志、测试采集。
 //!
@@ -60,8 +61,6 @@
 
 use std::any::{Any, TypeId};
 use std::marker::PhantomData;
-use std::sync::Arc;
-
 // World 与 event 在同一 crate 内互相引用，Rust 模块系统允许这种跨模块循环引用。
 use crate::world::World;
 
@@ -96,9 +95,9 @@ pub trait Event: Send + Sync + 'static {
 // ──── 内部：类型擦除事件节点 ──────────────────────────────────────────────
 
 /// 类型擦除的事件节点（框架内部使用）
-pub(crate) struct ArcEvent {
+pub(crate) struct BufferedEvent {
     pub(crate) type_id: TypeId,
-    pub(crate) inner: Arc<dyn Any + Send + Sync>,
+    pub(crate) inner: Box<dyn Any + Send + Sync>,
     pub(crate) name: &'static str,
 }
 
@@ -110,7 +109,7 @@ pub(crate) struct ArcEvent {
 /// 用户通过 [`crate::EntityContext::emit`] 或 [`crate::DomainContext::emit`] 发送事件，
 /// 不需要直接操作此类型。
 pub(crate) struct EventBuffer {
-    pending: Vec<ArcEvent>,
+    pending: Vec<BufferedEvent>,
 }
 
 impl EventBuffer {
@@ -123,14 +122,14 @@ impl EventBuffer {
     /// 入队一个事件（供 Context 调用）
     pub(crate) fn emit<E: Event>(&mut self, event: E) {
         let name = event.event_name();
-        self.pending.push(ArcEvent {
+        self.pending.push(BufferedEvent {
             type_id: TypeId::of::<E>(),
-            inner: Arc::new(event),
+            inner: Box::new(event),
             name,
         });
     }
 
-    pub(crate) fn drain(&mut self) -> Vec<ArcEvent> {
+    pub(crate) fn drain(&mut self) -> Vec<BufferedEvent> {
         std::mem::take(&mut self.pending)
     }
 }
@@ -145,8 +144,11 @@ impl Default for EventBuffer {
 
 /// 反应器 trait（README：反应器 / Reaction）
 ///
-/// 反应器接收特定类型的事件，并允许修改世界，处理仿真内副作用
-/// （如生成导弹、销毁实体、应用伤害等）。
+/// 反应器接收特定类型的事件，并生成仿真内副作用
+/// （如发出生命周期命令、更新宿主层统计等）。
+///
+/// 在 step 内通过 `world.spawn*()` / `world.destroy(...)` 触发的生命周期变化不会立即
+/// 改变当前事件分发中的世界可见性，而是延迟到统一 command commit point 落地。
 ///
 /// 通过 [`crate::WorldBuilder::on`] 注册。为具名结构体实现此 trait，
 /// 再通过模块的 `install` 函数统一组装：
@@ -257,7 +259,7 @@ mod tests {
         let mut buf = EventBuffer::new();
         buf.emit(PingEvent { value: 42 });
 
-        let events = buf.drain();
+        let events: Vec<BufferedEvent> = buf.drain();
         assert_eq!(events.len(), 1);
 
         // drain 后缓冲区为空

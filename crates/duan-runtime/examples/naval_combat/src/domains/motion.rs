@@ -1,7 +1,7 @@
 //! 运动域
 //!
 //! 每帧执行：
-//! 1. **舰船转向**：读取**意图** `Helm`（`Intent`，上帧快照），以 `turn_rate` 限速逐渐转向期望航向
+//! 1. **舰船转向**：读取**意图** `Helm`（`Intent`，域阶段快照 `S1`），以 `turn_rate` 限速逐渐转向期望航向
 //! 2. **位置积分**：对所有有**事实** `Velocity` 的实体做欧拉积分
 //! 3. **导弹里程**：累计**事实** `SeekerState` 的飞行距离
 
@@ -27,38 +27,35 @@ impl Domain for MotionDomain {
             .collect();
 
         for (id, desired_heading, turn_rate) in helms {
-            let Some((vx, vy)) = ctx.get_mut::<Velocity>(id).map(|v| (v.vx, v.vy)) else {
+            let Some(vel) = ctx.get_mut::<Velocity>(id) else {
                 continue;
             };
-            let speed = (vx * vx + vy * vy).sqrt();
+            let speed = (vel.vx * vel.vx + vel.vy * vel.vy).sqrt();
             if speed < 0.01 {
                 continue;
             }
-            let current_heading = vy.atan2(vx);
+            let current_heading = vel.vy.atan2(vel.vx);
             let diff = angle_diff(desired_heading, current_heading);
             let turn = diff.clamp(-turn_rate * delta_time, turn_rate * delta_time);
             let new_heading = current_heading + turn;
-            if let Some(vel) = ctx.get_mut::<Velocity>(id) {
-                vel.vx = new_heading.cos() * speed;
-                vel.vy = new_heading.sin() * speed;
-            }
+            vel.vx = new_heading.cos() * speed;
+            vel.vy = new_heading.sin() * speed;
         }
 
         // ── 2. 位置积分（欧拉法）──────────────────────────────────────────
         let ids: Vec<_> = ctx.each_mut::<Velocity>().map(|(id, _)| id).collect();
 
         for id in ids {
-            let Some((vx, vy)) = ctx.get_mut::<Velocity>(id).map(|v| (v.vx, v.vy)) else {
-                continue;
+            let speed = {
+                let Some((pos, vel)) = ctx.get_pair_mut::<Position, Velocity>(id) else {
+                    continue;
+                };
+                pos.x += vel.vx * delta_time;
+                pos.y += vel.vy * delta_time;
+                (vel.vx * vel.vx + vel.vy * vel.vy).sqrt()
             };
 
-            if let Some(pos) = ctx.get_mut::<Position>(id) {
-                pos.x += vx * delta_time;
-                pos.y += vy * delta_time;
-            }
-
             // ── 3. 导弹飞行里程 ──────────────────────────────────────────
-            let speed = (vx * vx + vy * vy).sqrt();
             if let Some(seeker) = ctx.get_mut::<SeekerState>(id) {
                 seeker.traveled += speed * delta_time;
             }
