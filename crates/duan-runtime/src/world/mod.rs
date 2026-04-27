@@ -361,7 +361,7 @@ impl World {
     pub(crate) fn commit_commands(&mut self) {
         let commands = self.command_buffer.drain();
         let mut spawn_count = 0;
-        let mut destroy_count = 0;
+        let mut destroy_ids = Vec::new();
 
         for command in commands {
             match command {
@@ -375,11 +375,12 @@ impl World {
                     self.spawn_pending_immediate(spawn_id, pending);
                 }
                 WorldCommand::Destroy(id) => {
-                    destroy_count += 1;
-                    self.destroy_immediate(id);
+                    destroy_ids.push(id);
                 }
             }
         }
+
+        let destroy_count = self.destroy_many_immediate(&destroy_ids);
 
         if (spawn_count > 0 || destroy_count > 0) && self.logger().enabled(LogLevel::Debug) {
             let message =
@@ -503,6 +504,32 @@ impl World {
         if let Some(rec) = self.entities.get_mut(&id) {
             rec.lifecycle = Lifecycle::Destroyed;
         }
+    }
+
+    fn destroy_many_immediate(&mut self, ids: &[EntityId]) -> usize {
+        let mut destroyed = Vec::new();
+        for id in ids {
+            let Some(rec) = self.entities.get_mut(id) else {
+                continue;
+            };
+            if !rec.lifecycle.is_alive() {
+                continue;
+            }
+            rec.lifecycle = Lifecycle::Destroying;
+            destroyed.push(*id);
+        }
+
+        self.storage.remove_entities(&destroyed);
+        for id in &destroyed {
+            self.timer_manager.remove_entity(*id);
+        }
+        for id in &destroyed {
+            if let Some(rec) = self.entities.get_mut(id) {
+                rec.lifecycle = Lifecycle::Destroyed;
+            }
+        }
+
+        destroyed.len()
     }
 
     pub(crate) fn refresh_stable_snapshot(&mut self) {

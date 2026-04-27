@@ -18,6 +18,11 @@ pub use frozen::{AnyFrozenStorage, FrozenComponentStorage, FrozenIter, FrozenSto
 
 pub(crate) trait AnyStorage: Send + Sync {
     fn remove_entity(&mut self, id: EntityId);
+    fn remove_entities(&mut self, ids: &[EntityId]) {
+        for id in ids {
+            self.remove_entity(*id);
+        }
+    }
     fn kind(&self) -> ComponentKind;
     fn storage_type_id(&self) -> TypeId;
     fn clone_box(&self) -> Box<dyn AnyStorage>;
@@ -322,6 +327,19 @@ impl Storage {
         }
     }
 
+    pub(crate) fn remove_entities(&mut self, ids: &[EntityId]) {
+        if ids.is_empty() {
+            return;
+        }
+
+        for storage in self.storages.values_mut() {
+            if storage.kind() != ComponentKind::Belief {
+                self.dirty.mark_visible(storage.storage_type_id());
+            }
+            storage.remove_entities(ids);
+        }
+    }
+
     pub fn iter<T: Component>(&self) -> impl Iterator<Item = (EntityId, &T)> {
         self.get_storage::<T>()
             .map(|s| s.iter())
@@ -497,6 +515,30 @@ mod tests {
         let frozen = storage.freeze_visible();
         assert_eq!(frozen.get::<Pos>(old), None);
         assert_eq!(frozen.get::<Pos>(new), Some(&Pos { x: 2.0, y: 0.0 }));
+    }
+
+    #[test]
+    fn test_storage_remove_entities_removes_batch_and_rejects_stale_generation() {
+        let mut storage = Storage::new();
+        let first = EntityId::new(0, 0, 1);
+        let second = EntityId::new(0, 0, 2);
+        let stale = EntityId::new(0, 0, 3);
+        let current = EntityId::new(0, 1, 3);
+
+        storage.insert(first, Pos { x: 1.0, y: 0.0 });
+        storage.insert(second, Pos { x: 2.0, y: 0.0 });
+        storage.insert(current, Pos { x: 3.0, y: 0.0 });
+        storage.clear_dirty_visible();
+
+        storage.remove_entities(&[first, second, stale]);
+
+        assert_eq!(storage.get::<Pos>(first), None);
+        assert_eq!(storage.get::<Pos>(second), None);
+        assert_eq!(storage.get::<Pos>(current), Some(&Pos { x: 3.0, y: 0.0 }));
+        assert!(storage
+            .dirty_visible_types()
+            .iter()
+            .any(|id| *id == TypeId::of::<Pos>()));
     }
 
     #[test]
