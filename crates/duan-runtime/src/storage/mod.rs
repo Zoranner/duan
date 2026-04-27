@@ -61,7 +61,18 @@ impl<T: Component> ComponentStorage<T> {
         self.ensure_sparse(idx);
 
         if let Some(slot) = self.sparse[idx] {
-            self.dense[slot as usize] = value;
+            let slot = slot as usize;
+            if self.dense_ids[slot] == id {
+                self.dense[slot] = value;
+                return;
+            }
+
+            self.remove_by_slot(idx, slot);
+            self.ensure_sparse(idx);
+            let slot = self.dense.len() as u32;
+            self.dense.push(value);
+            self.dense_ids.push(id);
+            self.sparse[idx] = Some(slot);
         } else {
             let slot = self.dense.len() as u32;
             self.dense.push(value);
@@ -73,18 +84,27 @@ impl<T: Component> ComponentStorage<T> {
     pub fn get(&self, id: EntityId) -> Option<&T> {
         let idx = id.local_index() as usize;
         let slot = *self.sparse.get(idx)?.as_ref()?;
+        if self.dense_ids[slot as usize] != id {
+            return None;
+        }
         Some(&self.dense[slot as usize])
     }
 
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut T> {
         let idx = id.local_index() as usize;
         let slot = *self.sparse.get(idx)?.as_ref()?;
+        if self.dense_ids[slot as usize] != id {
+            return None;
+        }
         Some(&mut self.dense[slot as usize])
     }
 
     pub fn contains(&self, id: EntityId) -> bool {
         let idx = id.local_index() as usize;
-        self.sparse.get(idx).and_then(|s| s.as_ref()).is_some()
+        self.sparse
+            .get(idx)
+            .and_then(|s| s.as_ref())
+            .is_some_and(|slot| self.dense_ids[*slot as usize] == id)
     }
 
     pub fn remove(&mut self, id: EntityId) {
@@ -94,6 +114,14 @@ impl<T: Component> ComponentStorage<T> {
         };
 
         let slot = slot as usize;
+        if self.dense_ids[slot] != id {
+            return;
+        }
+
+        self.remove_by_slot(idx, slot);
+    }
+
+    fn remove_by_slot(&mut self, sparse_idx: usize, slot: usize) {
         let last = self.dense.len() - 1;
 
         if slot != last {
@@ -105,7 +133,7 @@ impl<T: Component> ComponentStorage<T> {
 
         self.dense.pop();
         self.dense_ids.pop();
-        self.sparse[idx] = None;
+        self.sparse[sparse_idx] = None;
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (EntityId, &T)> {
@@ -433,6 +461,42 @@ mod tests {
         assert!(!s.contains(id1));
         assert!(s.contains(id2));
         assert_eq!(s.len(), 1);
+    }
+
+    #[test]
+    fn test_component_storage_rejects_stale_generation() {
+        let mut s = ComponentStorage::<Pos>::new();
+        let old = EntityId::new(0, 0, 1);
+        let new = EntityId::new(0, 1, 1);
+
+        s.insert(old, Pos { x: 1.0, y: 0.0 });
+        s.remove(old);
+        s.insert(new, Pos { x: 2.0, y: 0.0 });
+
+        assert_eq!(s.get(old), None);
+        assert!(!s.contains(old));
+        assert_eq!(s.get(new), Some(&Pos { x: 2.0, y: 0.0 }));
+
+        s.remove(old);
+        assert_eq!(s.get(new), Some(&Pos { x: 2.0, y: 0.0 }));
+    }
+
+    #[test]
+    fn test_storage_and_snapshot_reject_stale_generation() {
+        let mut storage = Storage::new();
+        let old = EntityId::new(0, 0, 3);
+        let new = EntityId::new(0, 1, 3);
+
+        storage.insert(old, Pos { x: 1.0, y: 0.0 });
+        storage.remove_entity(old);
+        storage.insert(new, Pos { x: 2.0, y: 0.0 });
+
+        assert_eq!(storage.get::<Pos>(old), None);
+        assert_eq!(storage.get::<Pos>(new), Some(&Pos { x: 2.0, y: 0.0 }));
+
+        let frozen = storage.freeze_visible();
+        assert_eq!(frozen.get::<Pos>(old), None);
+        assert_eq!(frozen.get::<Pos>(new), Some(&Pos { x: 2.0, y: 0.0 }));
     }
 
     #[test]

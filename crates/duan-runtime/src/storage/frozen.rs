@@ -53,6 +53,9 @@ impl FrozenStorage {
         let storage = self.get_storage::<T>()?;
         let idx = id.local_index() as usize;
         let slot = storage.sparse.get(idx)?.as_ref().copied()?;
+        if storage.dense_ids[slot as usize] != id {
+            return None;
+        }
         storage.dense.get(slot as usize)
     }
 
