@@ -7,8 +7,14 @@ use support::report::{BenchReportRow, ReportWriter};
 use support::workloads::{WorkloadKind, WorkloadSpec};
 
 fn command_spec(churn_ratio_percent: usize) -> WorkloadSpec {
+    let name = match churn_ratio_percent {
+        1 => "churn_ratio_1",
+        10 => "churn_ratio_10",
+        100 => "churn_ratio_100",
+        _ => "churn_ratio_custom",
+    };
     WorkloadSpec {
-        name: "lifecycle_churn",
+        name,
         kind: WorkloadKind::LifecycleChurn,
         entity_count: 10_000,
         domain_count: 1,
@@ -37,7 +43,6 @@ fn write_command_report(specs: &[WorkloadSpec]) {
 
 fn bench_command_commit(c: &mut Criterion) {
     let specs = [command_spec(1), command_spec(10), command_spec(100)];
-    write_command_report(&specs);
 
     let mut group = c.benchmark_group("micro_command");
     for spec in specs {
@@ -49,6 +54,7 @@ fn bench_command_commit(c: &mut Criterion) {
         });
     }
     group.finish();
+    write_command_report(&specs);
 }
 
 criterion_group!(micro_command, bench_command_commit);

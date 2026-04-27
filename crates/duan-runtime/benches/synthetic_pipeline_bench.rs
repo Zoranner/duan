@@ -23,10 +23,9 @@ fn write_synthetic_report(workloads: &[support::workloads::WorkloadSpec]) {
 
 fn bench_synthetic_pipeline(c: &mut Criterion) {
     let workloads = synthetic_workloads();
-    write_synthetic_report(&workloads);
 
     let mut group = c.benchmark_group("synthetic_pipeline");
-    for spec in workloads {
+    for spec in workloads.iter().copied() {
         group.bench_function(spec.name, |b| {
             let (mut world, _counters) = build_synthetic_world(&spec);
             b.iter(|| {
@@ -35,6 +34,7 @@ fn bench_synthetic_pipeline(c: &mut Criterion) {
         });
     }
     group.finish();
+    write_synthetic_report(&workloads);
 }
 
 criterion_group!(synthetic_pipeline, bench_synthetic_pipeline);

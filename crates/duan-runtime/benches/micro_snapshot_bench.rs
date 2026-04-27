@@ -45,9 +45,9 @@ fn write_snapshot_report() {
         .expect("write snapshot benchmark report");
 }
 
-fn bench_snapshot_clean_overlay(c: &mut Criterion) {
-    write_snapshot_report();
-    c.bench_function("micro_snapshot_clean_overlay_10k", |b| {
+fn bench_snapshot(c: &mut Criterion) {
+    let mut group = c.benchmark_group("micro_snapshot");
+    group.bench_function("clean_overlay_10k", |b| {
         let storage = seeded_storage(10_000);
         let stable = Arc::new(storage.freeze_visible());
         b.iter(|| {
@@ -55,10 +55,7 @@ fn bench_snapshot_clean_overlay(c: &mut Criterion) {
             black_box(overlay);
         });
     });
-}
-
-fn bench_snapshot_dirty_overlay(c: &mut Criterion) {
-    c.bench_function("micro_snapshot_dirty_overlay_10k", |b| {
+    group.bench_function("dirty_overlay_10k", |b| {
         let mut storage = seeded_storage(10_000);
         let stable = Arc::new(storage.freeze_visible());
         storage.clear_dirty_visible();
@@ -72,11 +69,9 @@ fn bench_snapshot_dirty_overlay(c: &mut Criterion) {
             black_box(overlay);
         });
     });
+    group.finish();
+    write_snapshot_report();
 }
 
-criterion_group!(
-    micro_snapshot,
-    bench_snapshot_clean_overlay,
-    bench_snapshot_dirty_overlay
-);
+criterion_group!(micro_snapshot, bench_snapshot);
 criterion_main!(micro_snapshot);

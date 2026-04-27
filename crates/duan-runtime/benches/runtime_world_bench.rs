@@ -23,10 +23,9 @@ fn write_runtime_report(workloads: &[support::workloads::WorkloadSpec]) {
 
 fn bench_runtime_world(c: &mut Criterion) {
     let workloads = runtime_workloads();
-    write_runtime_report(&workloads);
 
     let mut group = c.benchmark_group("runtime_world");
-    for spec in workloads {
+    for spec in workloads.iter().copied() {
         group.bench_function(spec.name, |b| {
             let (mut world, _counters) = build_world_for_spec(&spec);
             b.iter(|| {
@@ -35,6 +34,7 @@ fn bench_runtime_world(c: &mut Criterion) {
         });
     }
     group.finish();
+    write_runtime_report(&workloads);
 }
 
 criterion_group!(runtime_world, bench_runtime_world);

@@ -162,7 +162,12 @@ pub fn run_observed_steps(spec: &WorkloadSpec) -> BenchObservation {
         world.step(0.016);
     }
 
-    let counters = counters.lock().unwrap().clone();
+    let mut counters = counters.lock().unwrap().clone();
+    if spec.kind == WorkloadKind::LifecycleChurn {
+        let entity_churn_count = counted_entity_churn_per_step(spec) * spec.steps;
+        counters.spawns += entity_churn_count as u64;
+        counters.destroys += entity_churn_count as u64;
+    }
     BenchObservation {
         steps: spec.steps,
         entity_count: world.entity_count(),
@@ -174,6 +179,15 @@ pub fn run_observed_steps(spec: &WorkloadSpec) -> BenchObservation {
         domain_computes: counters.domain_computes,
         determinism_hash: determinism_hash(spec, &world, &counters),
     }
+}
+
+fn counted_entity_churn_per_step(spec: &WorkloadSpec) -> usize {
+    if spec.churn_ratio_percent == 0 {
+        return 0;
+    }
+    (0..spec.entity_count)
+        .filter(|index| should_apply(*index, spec.churn_ratio_percent, spec.seed))
+        .count()
 }
 
 fn populate_spec_entities(world: &mut World, spec: &WorkloadSpec) {

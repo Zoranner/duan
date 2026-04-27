@@ -7,8 +7,14 @@ use support::report::{BenchReportRow, ReportWriter};
 use support::workloads::{WorkloadKind, WorkloadSpec};
 
 fn event_spec(event_fanout: usize) -> WorkloadSpec {
+    let name = match event_fanout {
+        1 => "event_fanout_1",
+        8 => "event_fanout_8",
+        32 => "event_fanout_32",
+        _ => "event_fanout_custom",
+    };
     WorkloadSpec {
-        name: "event_fanout",
+        name,
         kind: WorkloadKind::EventFanout,
         entity_count: 1_000,
         domain_count: 1,
@@ -37,7 +43,6 @@ fn write_event_report(specs: &[WorkloadSpec]) {
 
 fn bench_event_dispatch(c: &mut Criterion) {
     let specs = [event_spec(1), event_spec(8), event_spec(32)];
-    write_event_report(&specs);
 
     let mut group = c.benchmark_group("micro_event");
     for spec in specs {
@@ -49,6 +54,7 @@ fn bench_event_dispatch(c: &mut Criterion) {
         });
     }
     group.finish();
+    write_event_report(&specs);
 }
 
 criterion_group!(micro_event, bench_event_dispatch);

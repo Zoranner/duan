@@ -43,9 +43,9 @@ fn write_storage_report() {
         .expect("write storage benchmark report");
 }
 
-fn bench_storage_insert_get(c: &mut Criterion) {
-    write_storage_report();
-    c.bench_function("micro_storage_insert_get_10k", |b| {
+fn bench_storage(c: &mut Criterion) {
+    let mut group = c.benchmark_group("micro_storage");
+    group.bench_function("insert_get_10k", |b| {
         b.iter(|| {
             let mut storage = Storage::new();
             for index in 0..10_000 {
@@ -55,31 +55,22 @@ fn bench_storage_insert_get(c: &mut Criterion) {
             }
         });
     });
-}
-
-fn bench_storage_iter(c: &mut Criterion) {
-    c.bench_function("micro_storage_iter_10k", |b| {
+    group.bench_function("iter_10k", |b| {
         let storage = seeded_storage(10_000);
         b.iter(|| {
             let total: f64 = storage.iter::<BenchPos>().map(|(_, pos)| pos.0).sum();
             black_box(total);
         });
     });
-}
-
-fn bench_storage_freeze(c: &mut Criterion) {
-    c.bench_function("micro_storage_freeze_visible_10k", |b| {
+    group.bench_function("freeze_visible_10k", |b| {
         let storage = seeded_storage(10_000);
         b.iter(|| {
             black_box(storage.freeze_visible());
         });
     });
+    group.finish();
+    write_storage_report();
 }
 
-criterion_group!(
-    micro_storage,
-    bench_storage_insert_get,
-    bench_storage_iter,
-    bench_storage_freeze
-);
+criterion_group!(micro_storage, bench_storage);
 criterion_main!(micro_storage);
