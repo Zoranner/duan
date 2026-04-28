@@ -12,7 +12,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use dirty::DirtySet;
-pub use frozen::{AnyFrozenStorage, FrozenComponentStorage, FrozenIter, FrozenStorage};
+pub use frozen::{
+    AnyFrozenStorage, FrozenComponentStorage, FrozenIter, FrozenIter2, FrozenIter3, FrozenStorage,
+};
 
 // ──── AnyStorage：类型擦除的组件存储接口 ─────────────────────────────────
 

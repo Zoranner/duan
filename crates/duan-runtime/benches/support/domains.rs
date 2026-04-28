@@ -308,11 +308,13 @@ impl Domain for RuntimeDomainA {
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
-        let ids: Vec<_> = ctx.entities::<BenchPos>().collect();
-        for id in ids {
-            let intent = ctx.get::<BenchIntent>(id).map_or(0.0, |i| i.0);
+        let updates: Vec<_> = ctx
+            .each2::<BenchPos, BenchIntent>()
+            .map(|(id, pos, intent)| (id, (pos.0 + intent.0) * delta_time))
+            .collect();
+        for (id, value) in updates {
             if let Some(metric) = ctx.get_mut::<BenchMetricA>(id) {
-                metric.0 += intent + delta_time;
+                metric.0 += value;
             }
         }
         for _ in 0..self.event_fanout {
@@ -395,12 +397,8 @@ impl Domain for MotionDomain {
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
         let updates: Vec<_> = ctx
-            .each::<BenchPos>()
-            .map(|(id, pos)| {
-                let vel = ctx.get::<BenchVel>(id).map_or(0.0, |v| v.0);
-                let intent = ctx.get::<BenchIntent>(id).map_or(0.0, |i| i.0);
-                (id, pos.0 + (vel + intent) * delta_time)
-            })
+            .each3::<BenchPos, BenchVel, BenchIntent>()
+            .map(|(id, pos, vel, intent)| (id, pos.0 + (vel.0 + intent.0) * delta_time))
             .collect();
         for (id, next_pos) in updates {
             if let Some(pos) = ctx.get_mut::<BenchPos>(id) {
@@ -449,11 +447,10 @@ impl Domain for CombatDomain {
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
         let updates: Vec<_> = ctx
-            .each::<BenchDetection>()
-            .map(|(id, detection)| {
-                let health = ctx.get::<BenchHealth>(id).map_or(0.0, |h| h.0);
+            .each2::<BenchDetection, BenchHealth>()
+            .map(|(id, detection, health)| {
                 let pressure = detection.0 * delta_time;
-                (id, pressure, (health - pressure * 0.001).max(0.0))
+                (id, pressure, (health.0 - pressure * 0.001).max(0.0))
             })
             .collect();
         for (id, score, health_value) in updates {

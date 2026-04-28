@@ -79,6 +79,26 @@ impl<'w, D: Domain> DomainContext<'w, D> {
         self.snapshot.iter::<T>()
     }
 
+    /// 遍历快照中同时拥有组件 A 和 B 的实体。
+    ///
+    /// 当两个组件存储拥有相同 dense id 布局时，会走对齐 zip 路径，
+    /// 避免每个实体额外执行 sparse lookup。
+    pub fn each2<A: Component, B: Component>(&self) -> impl Iterator<Item = (EntityId, &A, &B)> {
+        Self::assert_read_declared::<A>();
+        Self::assert_read_declared::<B>();
+        self.snapshot.iter2::<A, B>()
+    }
+
+    /// 遍历快照中同时拥有组件 A、B 和 C 的实体。
+    pub fn each3<A: Component, B: Component, C: Component>(
+        &self,
+    ) -> impl Iterator<Item = (EntityId, &A, &B, &C)> {
+        Self::assert_read_declared::<A>();
+        Self::assert_read_declared::<B>();
+        Self::assert_read_declared::<C>();
+        self.snapshot.iter3::<A, B, C>()
+    }
+
     /// 从快照读取指定实体的组件 T（只读，阶段稳定视图）
     ///
     /// 若 `T` 未在 `D::Reads` 中声明，会在运行时 panic。
