@@ -47,3 +47,4 @@ DUAN 是一个通用仿真体系框架，采用**权威域架构（Domain-Author
 
 - [术语表](./reference/glossary.md) — 核心术语定义
 - [决策记录](./reference/decisions.md) — 设计决策与待观察的权衡点
+- [性能说明](./reference/performance.md) — v0.1 基准结果与性能解读口径
