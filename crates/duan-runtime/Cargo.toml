@@ -7,6 +7,10 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/zoranner/duan-simulate"
 keywords = ["simulation", "domain-driven", "ecs"]
 categories = ["simulation", "game-development"]
+exclude = [
+    "/docs/_draft",
+    "/docs/superpowers",
+]
 
 [dependencies]
 log = { version = "0.4", optional = true }
