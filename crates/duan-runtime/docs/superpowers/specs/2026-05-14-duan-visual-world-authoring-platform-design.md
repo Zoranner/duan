@@ -4,22 +4,23 @@
 
 DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / Reaction` 这组运行时概念上，并通过 `Belief / Intent / Reality` 区分实体意图表达与域事实裁定。未来平台目标不是新增一套“场景”“代理”或行业模型术语，而是在这些已有概念之上提供可视化建模能力：用户能够建立库、编辑 Component、装配 Entity、编辑 Domain、通过拖拽连线编排逻辑和算法，最终搭出一个可运行的 `World`。
 
-本轮设计的关键修正是：编辑完成后的产物不能只是 Rust 代码，也不能要求 CLI 再走 Cargo 编译才能运行。可视化编辑器保存的文件必须是 CLI 能够直接解析、校验、编译为受控 IR 并执行的 DUAN 模型源文件。
+本设计的关键结论是：编辑完成后的产物必须是 CLI 能直接解析和执行的模型文件，而不是生成出来的一段代码。Rust 是 DUAN runtime、CLI 和高性能插件的实现语言，不是可视化编辑的权威源。
 
-因此主线调整为：
+因此主线为：
 
 - `.duan` 文件是 Component / Entity / Domain / Plugin / World 的权威源。
 - 编辑器直接读写 `.duan` 文件。
 - `duan-cli` 直接解析 `.duan` 文件，校验后编译为 DUAN IR 并运行。
-- Rust 是 runtime / CLI / 高性能插件实现语言，不是编辑结果的必经生成目标。
+- Library 和 Plugin 分包管理：库负责模型资产，插件负责算法执行。
+- 动态库、脚本、远程服务等插件实现放在独立 `plugins/` 包下，不混入 `libraries/`。
 
 ## Goals
 
 - 建立可复用的 Component / Entity / Domain 库。
 - Component / Entity / Domain 都能通过结构化 `.duan` 文件定义和可视化编辑。
 - Entity / Domain 的逻辑通过受控编排表达，支持输入、输出、条件、循环和插件调用。
-- Plugin 只定义算法节点的端口、参数和接入方式；复杂计算由插件执行。
-- World 文件直接引用库资产，配置实体实例、组件初值、启用 Domain、时间和输出。
+- Plugin 只定义算法节点的端口、参数、接入方式和部署文件，不定义底层业务分类。
+- World 文件直接引用库资产和插件节点，配置实体实例、组件初值、启用 Domain、时间和输出。
 - CLI 在没有可视化编辑器、没有生成 Rust 的情况下也能直接 validate / run。
 
 ## Non-Goals
@@ -29,6 +30,37 @@ DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / 
 - 不把 DUAN DSL 做成通用编程语言；复杂算法必须进入 Plugin。
 - 不允许 Plugin 直接读写运行态 `World`、`Snapshot`、`CommandBuffer` 等内部结构。
 - 不把编辑器的半成品状态塞进运行态 `World`。
+
+## Architecture
+
+整体链路如下：
+
+```text
+.duan source files
+  ├── libraries: Component / Entity / Domain
+  ├── plugins: Node schema + backend + binaries
+  └── worlds: runtime assembly
+        |
+        v
+duan-cli parse / validate
+        |
+        v
+DUAN IR
+        |
+        v
+Runner
+        |
+        v
+runtime World
+```
+
+分层职责：
+
+- DSL Source：用户和编辑器共同维护的权威源。
+- Parser / Validator：解析语法、引用、类型、权限和插件端口。
+- DUAN IR：强类型内部表示，不作为用户手写格式。
+- Runner：从 IR 构建运行态 `World` 并执行 `World::step`。
+- Plugin Executor：按端口契约调用算法实现。
 
 ## Core Model
 
@@ -63,19 +95,22 @@ Library
 - 有哪些域定义。
 - Entity 由哪些 Component 装配。
 - Domain 读写哪些 Component。
+- Domain / Entity 逻辑依赖哪些 Plugin 节点。
 - 这些资产在编辑器中如何展示、如何校验、如何实例化。
 
-库不负责执行算法。库可以引用 Plugin 节点，但库本身不是 Plugin。
+库可以声明插件依赖，也可以在 Entity / Domain 编排中引用插件节点，但库不包含插件实现文件。库本身不是插件。
 
 ### Plugin
 
-Plugin 是算法执行单元，解决“输入 -> 计算 -> 输出”：
+Plugin 是算法执行包，解决“输入 -> 计算 -> 输出”：
 
 ```text
-Plugin
-├── backend
-├── node_defs
-└── executor
+PluginPackage
+├── plugin.duan
+├── bin/
+├── scripts/
+├── resources/
+└── README.md
 ```
 
 底层只按接入方式区分 Plugin：
@@ -88,6 +123,77 @@ Plugin
 - External Process：独立进程接入。
 
 底层不按“运动、决策、校验、转换、探测”等纵向业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
+
+## Package Layout
+
+普通 DUAN 工程建议采用以下结构：
+
+```text
+my-simulation/
+├── duan.toml
+├── libraries/
+│   └── base/
+│       ├── library.duan
+│       ├── components/
+│       │   ├── position.duan
+│       │   └── velocity.duan
+│       ├── entities/
+│       │   └── moving_object.duan
+│       └── domains/
+│           └── movement.duan
+├── plugins/
+│   └── base-math/
+│       ├── plugin.duan
+│       ├── bin/
+│       │   ├── windows-x64/
+│       │   │   └── duan_plugin_base_math.dll
+│       │   └── linux-x64/
+│       │       └── libduan_plugin_base_math.so
+│       ├── scripts/
+│       ├── resources/
+│       └── README.md
+├── worlds/
+│   └── demo.world.duan
+├── runs/
+│   └── .gitkeep
+└── README.md
+```
+
+目录职责：
+
+- `duan.toml`：工程入口，统一索引库、插件、默认 World 和输出目录。
+- `libraries/`：模型资产库，只放 Component / Entity / Domain。
+- `plugins/`：算法插件包，包含节点定义、动态库、脚本、资源和部署说明。
+- `worlds/`：可运行 World 文件，保存实体实例、组件初值、启用 Domain、时间和输出。
+- `runs/`：CLI 运行输出，包括日志、快照、事件和指标。
+
+`libraries/` 和 `plugins/` 不能混用：
+
+- 不把动态库放进库目录。
+- 不把 Component / Entity / Domain 放进插件目录。
+- 库通过插件节点 id 引用算法，不关心插件来自动态库、脚本、远程服务还是内置实现。
+
+## Project File
+
+`duan.toml` 只做工程入口，不表达模型逻辑：
+
+```toml
+[project]
+id = "my-simulation"
+name = "My Simulation"
+
+[libraries]
+base = "libraries/base/library.duan"
+
+[plugins]
+base_math = "plugins/base-math/plugin.duan"
+
+[defaults]
+world = "worlds/demo.world.duan"
+output_dir = "runs"
+```
+
+CLI 默认从当前目录向上查找 `duan.toml`。用户也可以显式传入 `--project <path>`。
 
 ## DUAN DSL
 
@@ -110,59 +216,11 @@ DUAN DSL
 
 语法建议采用 KDL 风格的结构化文本，但文件扩展名固定为 `.duan`。这里的重点不是引入 KDL 作为产品术语，而是采用“节点 + 属性 + 子块”的清晰结构。
 
-## Project Layout
-
-假设本地已经安装 `duan-cli`，一个普通仿真工程建议采用以下结构：
-
-```text
-my-simulation/
-├── duan.toml
-├── libraries/
-│   └── base/
-│       ├── library.duan
-│       ├── components/
-│       │   ├── position.duan
-│       │   └── velocity.duan
-│       ├── entities/
-│       │   └── moving_object.duan
-│       ├── domains/
-│       │   └── movement.duan
-│       └── plugins/
-│           └── math.duan
-├── worlds/
-│   └── demo.world.duan
-├── runs/
-│   └── .gitkeep
-└── README.md
-```
-
-目录职责：
-
-- `duan.toml`：工程入口，声明库路径、默认 World、输出目录和 CLI 选项。
-- `libraries/`：模型资产库，每个库包含 Component / Entity / Domain / Plugin 定义。
-- `worlds/`：可运行 World 文件，保存实体实例、组件初值、启用 Domain、时间和输出。
-- `runs/`：CLI 运行输出，包括日志、快照、事件和指标。
-
-`duan.toml` 只做工程入口，不表达模型逻辑：
-
-```toml
-[project]
-id = "my-simulation"
-name = "My Simulation"
-
-[libraries]
-base = "libraries/base/library.duan"
-
-[defaults]
-world = "worlds/demo.world.duan"
-output_dir = "runs"
-```
-
-## File Formats
+## Source Files
 
 ### Library File
 
-`library.duan` 描述库元数据和资产入口：
+`library.duan` 描述库元数据、资产入口和插件依赖：
 
 ```duan
 library "base" version="0.1.0" name="Base Library" {
@@ -179,13 +237,13 @@ library "base" version="0.1.0" name="Base Library" {
     use "domains/movement.duan"
   }
 
-  plugins {
-    use "plugins/math.duan"
+  requires {
+    plugin "base.math" version="0.1.0"
   }
 }
 ```
 
-库文件不隐式扫描目录，所有入口显式声明，方便校验、迁移和打包。
+库文件不隐式扫描目录，所有入口显式声明，方便校验、迁移和打包。`requires` 只声明依赖，不把插件包纳入库目录。
 
 ### Component File
 
@@ -309,11 +367,14 @@ domain "base.Movement" name="Movement" {
 
 ### Plugin File
 
-Plugin 文件描述算法节点、端口、参数和接入方式：
+`plugin.duan` 描述算法节点、端口、参数、接入方式和平台产物：
 
 ```duan
-plugin "base.math" name="Math Nodes" {
-  backend Rust crate="duan_plugins_base" entry="register"
+plugin "base.math" version="0.1.0" name="Math Nodes" {
+  backend DynamicLibrary {
+    target "windows-x64" path="bin/windows-x64/duan_plugin_base_math.dll" entry="duan_plugin_register"
+    target "linux-x64" path="bin/linux-x64/libduan_plugin_base_math.so" entry="duan_plugin_register"
+  }
 
   node "base.integrate_motion" name="Integrate Motion" mode=PerEntity {
     input "position" type=record("base.Position")
@@ -332,10 +393,20 @@ plugin "base.math" name="Math Nodes" {
 
 规则：
 
+- Plugin 包独立于 Library 包。
 - Plugin 不定义业务纵向分类。
 - `metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
 - Plugin 节点只能通过输入输出端口交换数据。
+- Dynamic Library backend 必须按 target 声明二进制路径和入口函数。
 - Plugin 执行失败必须返回结构化错误，不能破坏 Runner。
+
+不同 backend 的文件放置：
+
+- Dynamic Library：放在 `plugins/<plugin-id>/bin/<target>/`。
+- Script Runtime：脚本放在 `plugins/<plugin-id>/scripts/`。
+- External Process：可执行文件放在 `plugins/<plugin-id>/bin/<target>/`。
+- Remote Service：只在 `plugin.duan` 声明 endpoint、schema 和认证引用，不把远程实现放入工程。
+- Builtin：只声明节点 id 和 schema，由 DUAN runtime 提供实现。
 
 ### World File
 
@@ -344,6 +415,7 @@ World 文件描述一次可运行装配：
 ```duan
 world "demo" name="Demo World" {
   use library="base"
+  use plugin="base.math"
 
   time {
     delta_time 0.016
@@ -378,6 +450,7 @@ world "demo" name="Demo World" {
 
 - World 是运行态 `World` 的保存形态，不是新核心术语。
 - World 文件只保存装配、参数、时间和输出。
+- World 文件显式声明本次运行使用的库和插件，便于复现。
 - World 文件可以保存编辑器布局，但必须放在 `editor` 命名空间下，不参与运行语义。
 - World 文件不保存运行态 `Snapshot`、`EventBuffer`、`CommandBuffer`、调度缓存或 dirty 标记。
 
@@ -440,6 +513,7 @@ duan run
 duan run worlds/demo.world.duan
 duan step worlds/demo.world.duan --steps 1
 duan inspect library base
+duan inspect plugin base.math
 duan inspect world worlds/demo.world.duan
 duan format
 duan format worlds/demo.world.duan
@@ -450,11 +524,13 @@ duan format worlds/demo.world.duan
 ```text
 read duan.toml
 load library.duan
-load component/entity/domain/plugin files
+load component/entity/domain files
+load plugin.duan and resolve backend artifact for current target
 load world.duan
 parse to AST
 validate references, types, permissions, orchestration, plugin ports
 compile to DUAN IR
+load plugin executors
 instantiate runtime World
 run step loop
 write outputs under runs/
@@ -472,6 +548,7 @@ DUAN IR
 ├── EntitySchema
 ├── DomainSchema
 ├── PluginNodeSchema
+├── PluginBackendPlan
 ├── WorldConfig
 ├── LogicPlan
 └── RuntimePlan
@@ -483,6 +560,7 @@ DUAN IR
 - 解析所有引用。
 - 固化类型、端口和权限。
 - 将 Entity tick 和 Domain compute 编译为可解释执行计划。
+- 将 Plugin backend 编译为当前 target 的加载计划。
 - 为错误定位保留 source span，能回到文件、行列、节点和端口。
 
 IR 可以被解释执行，也可以在后续阶段作为代码生成、缓存、打包和跨语言调用的基础。
@@ -522,7 +600,17 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 - Entity 可选 Component 引用合法。
 - Domain reads / writes 引用合法 Component。
 - Domain writes 不在同一运行组合中冲突。
-- Plugin 节点存在且端口 schema 完整。
+- 库声明的 Plugin 依赖可解析。
+- Entity / Domain 引用的 Plugin 节点存在且端口 schema 完整。
+
+### Plugin Validation
+
+- `plugin.duan` schema 完整。
+- Plugin id、node id 在工程内唯一。
+- 输入输出端口类型可解析。
+- Dynamic Library backend 对当前 target 有可用 artifact。
+- Dynamic Library entry 符合 DUAN 插件 ABI。
+- Script / Process / Remote backend 的入口、权限和错误策略完整。
 
 ### Orchestration Validation
 
@@ -538,27 +626,29 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 
 ### World Validation
 
-- 依赖库可解析。
+- 依赖库和插件可解析。
 - Entity 实例引用合法 EntityDef。
 - Component 实例满足 EntityDef 装配规则。
 - Component 值符合字段 schema。
 - Domain 实例参数合法。
 - Domain 调度依赖无环。
 - World 文件版本可迁移。
+- 当前 target 能加载 World 所需 Plugin backend。
 
 ## Editor
 
-编辑器直接读写 `.duan` 文件，并围绕四类编辑器展开：
+编辑器直接读写 `.duan` 文件，并围绕模型、插件和 World 编辑器展开：
 
 - Component Editor：字段、类型、默认值、单位、约束、显示信息。
 - Entity Editor：Component 装配、参数、tick 编排。
 - Domain Editor：reads / writes / after、参数、compute 编排。
-- World Editor：Entity 实例、Component 初值、Domain 启用、时间和输出。
+- Plugin Editor：节点端口、参数 schema、backend、target artifact、元数据。
+- World Editor：Entity 实例、Component 初值、Domain 启用、库和插件选择、时间和输出。
 
 通用交互：
 
 - 左侧资产库：Component / Entity / Domain / Plugin Node。
-- 中间编辑区：结构表单、图编排画布或 World 装配视图。
+- 中间编辑区：结构表单、图编排画布、插件配置或 World 装配视图。
 - 右侧属性面板：字段值、参数、端口 schema、错误策略。
 - 底部诊断区：校验错误、运行日志、事件和性能指标。
 
@@ -569,7 +659,7 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 FFI / .NET 包装层只暴露稳定数据边界：
 
 - 加载 DUAN 工程。
-- 加载库和 World。
+- 加载库、插件和 World。
 - 验证 `.duan` 文件。
 - 编译 DUAN IR。
 - 构建运行实例。
@@ -584,12 +674,13 @@ DUAN DSL 必须配套工具，否则用户不可用：
 
 - `duan format`：稳定格式化 `.duan` 文件。
 - `duan validate`：命令行校验。
-- `duan inspect`：查看库、World、Plugin 节点和 IR 摘要。
+- `duan inspect`：查看库、插件、World、节点和 IR 摘要。
+- `duan plugin check`：检查当前 target 的插件 artifact、ABI 和入口函数。
 - 语法高亮：VS Code / 编辑器插件。
 - 诊断协议：文件、行列、对象路径、错误码、修复建议。
 - 版本迁移：`duan migrate` 将旧 schema 升级到新 schema。
 
-第一阶段至少需要 formatter、parser、validator、inspect 和 run。
+第一阶段至少需要 formatter、parser、validator、inspect、plugin check 和 run。
 
 ## Phasing
 
@@ -607,24 +698,31 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - 支持 Builtin / Rust Plugin backend 的最小节点调用。
 - 支持 `duan validate`、`duan run`、`duan step`。
 
+### Plugin Packaging
+
+- 支持工程级 `plugins/` 包结构。
+- 支持 Dynamic Library backend 的 target artifact 解析。
+- 定义 DUAN 插件 ABI 和 `duan_plugin_register` 入口。
+- 实现 `duan plugin check`。
+
 ### Visual Authoring
 
-- 建立 Component / Entity / Domain / World 编辑器。
-- 支持拖拽 Entity、挂载 Component、启用 Domain、属性面板和实时校验。
+- 建立 Component / Entity / Domain / Plugin / World 编辑器。
+- 支持拖拽 Entity、挂载 Component、启用 Domain、选择 Plugin、属性面板和实时校验。
 - 支持 Entity / Domain 编排图编辑，并保存回 `.duan`。
 - 支持运行预览和快照查看。
 
 ### Plugin Expansion
 
-- 引入 DynamicLibrary backend。
 - 引入 ScriptRuntime backend。
 - 引入 RemoteService / ExternalProcess backend。
 - 增加 Plugin 性能指标、错误隔离和版本迁移。
+- 支持插件包安装、升级和目标平台过滤。
 
 ### Platform Integration
 
 - 提供 FFI / .NET 包装层。
-- 支持库和插件打包。
+- 支持库、插件和 World 打包。
 - 支持 World 版本迁移。
 - 支持批量实验、回放、报告和外部系统集成。
 
@@ -634,6 +732,7 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - `.duan` 文件是模型权威源，编辑器和 CLI 都围绕它工作。
 - CLI 必须能直接解析、校验和运行 `.duan` 文件，不能依赖生成 Rust。
 - Library 和 Plugin 必须分开：库负责模型资产，Plugin 负责算法执行节点。
+- Plugin 包统一放在工程级 `plugins/`，动态库放在插件包的 `bin/<target>/` 下。
 - Component 可以装配到 Entity。
 - Entity / Domain 的逻辑用受控编排表达，不写通用代码。
 - 复杂算法必须进入 Plugin。
