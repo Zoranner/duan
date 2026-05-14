@@ -1,26 +1,24 @@
 # DUAN Visual World Authoring Platform Design
 
-## Context
+## Position
 
-DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / Reaction` 这组运行时概念上，并通过 `Belief / Intent / Reality` 区分实体意图表达与域事实裁定。未来平台目标不是新增一套“场景”“代理”或行业模型术语，而是在这些已有概念之上提供可视化建模能力：用户能够建立库、编辑 Component、装配 Entity、编辑 Domain、通过拖拽连线编排逻辑和算法，最终搭出一个可运行的 `World`。
+DUAN 平台的目标是在现有 `World / Entity / Component / Domain / Event / Reaction` 运行时概念上，增加可视化建模和命令行执行能力。编辑器最终保存的产物必须是 CLI 能直接解析、校验和运行的模型文件，而不是生成出来的一段代码。
 
-本设计的关键结论是：编辑完成后的产物必须是 CLI 能直接解析和执行的模型文件，而不是生成出来的一段代码。Rust 是 DUAN runtime、CLI 和高性能插件的实现语言，不是可视化编辑的权威源。
-
-因此主线为：
+核心结论：
 
 - `.duan` 文件是 Component / Entity / Domain / Plugin / World 的权威源。
 - 编辑器直接读写 `.duan` 文件。
 - `duan-cli` 直接解析 `.duan` 文件，校验后编译为 DUAN IR 并运行。
+- Rust 是 DUAN runtime、CLI 和高性能插件的实现语言，不是可视化编辑的权威源。
 - Library 和 Plugin 分包管理：库负责模型资产，插件负责算法执行。
-- 动态库、脚本、远程服务等插件实现放在独立 `plugins/` 包下，不混入 `libraries/`。
 
 ## Goals
 
 - 建立可复用的 Component / Entity / Domain 库。
 - Component / Entity / Domain 都能通过结构化 `.duan` 文件定义和可视化编辑。
 - Entity / Domain 的逻辑通过受控编排表达，支持输入、输出、条件、循环和插件调用。
-- Plugin 只定义算法节点的端口、参数、接入方式和部署文件，不定义底层业务分类。
-- World 文件直接引用库资产和插件节点，配置实体实例、组件初值、启用 Domain、时间和输出。
+- Plugin 定义算法节点的端口、参数、接入方式和部署文件，不定义底层业务分类。
+- World 文件引用库资产和插件节点，配置实体实例、组件初值、启用 Domain、时间和输出。
 - CLI 在没有可视化编辑器、没有生成 Rust 的情况下也能直接 validate / run。
 
 ## Non-Goals
@@ -28,17 +26,16 @@ DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / 
 - 不把 Scenario、Agent、Task、Sensor、Physics 等上层术语写进核心模型。
 - 不把 Event / Reaction 做成库资产；事件仍由运行逻辑在需要的位置发出，Reaction 仍是运行机制。
 - 不把 DUAN DSL 做成通用编程语言；复杂算法必须进入 Plugin。
+- 不承诺第一阶段支持 Script、Builtin 或 Wasm backend。
 - 不允许 Plugin 直接读写运行态 `World`、`Snapshot`、`CommandBuffer` 等内部结构。
 - 不把编辑器的半成品状态塞进运行态 `World`。
 
 ## Architecture
 
-整体链路如下：
-
 ```text
 .duan source files
   ├── libraries: Component / Entity / Domain
-  ├── plugins: Node schema + backend + binaries
+  ├── plugins: Node schema + backend package
   └── worlds: runtime assembly
         |
         v
@@ -57,12 +54,12 @@ runtime World
 分层职责：
 
 - DSL Source：用户和编辑器共同维护的权威源。
-- Parser / Validator：解析语法、引用、类型、权限和插件端口。
+- Parser / Validator：解析语法、引用、类型、权限、编排和插件端口。
 - DUAN IR：强类型内部表示，不作为用户手写格式。
 - Runner：从 IR 构建运行态 `World` 并执行 `World::step`。
 - Plugin Executor：按端口契约调用算法实现。
 
-## Core Model
+## Core Concepts
 
 ### Runtime Core
 
@@ -79,7 +76,7 @@ runtime World
 
 ### Library
 
-库是模型资产集合，只包含 DUAN 已有建模概念：
+Library 是模型资产集合，只包含 DUAN 已有建模概念：
 
 ```text
 Library
@@ -88,17 +85,16 @@ Library
 └── DomainDef
 ```
 
-库回答“有什么可以建模”：
+Library 回答“有什么可以建模”：
 
 - 有哪些组件定义。
 - 有哪些实体定义。
 - 有哪些域定义。
 - Entity 由哪些 Component 装配。
 - Domain 读写哪些 Component。
-- Domain / Entity 逻辑依赖哪些 Plugin 节点。
-- 这些资产在编辑器中如何展示、如何校验、如何实例化。
+- Entity / Domain 逻辑依赖哪些 Plugin 节点。
 
-库可以声明插件依赖，也可以在 Entity / Domain 编排中引用插件节点，但库不包含插件实现文件。库本身不是插件。
+Library 可以声明 Plugin 依赖，也可以在 Entity / Domain 编排中引用 Plugin 节点，但 Library 不包含插件实现文件。Library 本身不是 Plugin。
 
 ### Plugin
 
@@ -108,25 +104,31 @@ Plugin 是算法执行包，解决“输入 -> 计算 -> 输出”：
 PluginPackage
 ├── plugin.duan
 ├── bin/
-├── scripts/
 ├── resources/
 └── README.md
 ```
 
-底层只按接入方式区分 Plugin，不按“运动、决策、校验、转换、探测”等纵向业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
+Plugin 只按接入方式分类，不按“运动、决策、校验、转换、探测”等业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
 
-### Plugin Backend Types
+## Plugin Backends
 
-插件接入方式固定为以下几类：
+### Current Backends
 
-- Builtin：DUAN runtime 内置节点，不需要外部文件。
-- NativeLibrary：本地动态库，按 target 提供 `.dll`、`.so` 或 `.dylib`。
-- Script：脚本运行时，脚本文件随插件包分发。
-- RemoteService：远程服务，插件文件只声明 endpoint、schema 和认证引用。
-- ExternalProcess：独立进程，按 target 提供可执行文件，通过标准协议通信。
-- Wasm：WebAssembly 模块，适合沙箱化、跨平台的小型算法节点。
+第一阶段只把当前设计上能落地的接入方式写成正式能力：
 
-所有 backend 都必须暴露相同的节点端口契约。Entity / Domain 编排只依赖节点 id、输入、输出和参数，不依赖 backend 类型。
+- NativeLibrary：本地动态库，按 target 提供 `.dll`、`.so` 或 `.dylib`，通过固定 ABI 注册节点。
+- ExternalProcess：独立进程，按 target 提供可执行文件，通过标准输入输出、socket 或约定协议通信。
+- RemoteService：远程服务，插件文件只声明 endpoint、schema、超时、认证引用和错误策略。
+
+三类 backend 都必须暴露相同的节点端口契约。Entity / Domain 编排只依赖节点 id、输入、输出和参数，不依赖 backend 类型。
+
+### Future Backends
+
+以下 backend 只作为未来扩展，不写入第一阶段承诺：
+
+- Script：需要先选择脚本运行时，并设计沙箱、类型映射、错误模型和调用桥。
+- Builtin：需要先建立 DUAN runtime 内置节点注册表、NodeDef schema 和端口契约，不能把普通内部函数直接算作 Builtin plugin。
+- Wasm：WebAssembly 模块，适合沙箱化和跨平台算法节点，但需要 Wasm runtime、宿主 API、类型桥和调试方案。
 
 ## Package Layout
 
@@ -155,8 +157,6 @@ my-simulation/
 │       │   │   └── libduan_plugin_base_math.so
 │       │   └── macos-arm64/
 │       │       └── libduan_plugin_base_math.dylib
-│       ├── scripts/
-│       ├── wasm/
 │       ├── resources/
 │       └── README.md
 ├── worlds/
@@ -170,15 +170,15 @@ my-simulation/
 
 - `duan.toml`：工程入口，统一索引库、插件、默认 World 和输出目录。
 - `libraries/`：模型资产库，只放 Component / Entity / Domain。
-- `plugins/`：算法插件包，包含节点定义、动态库、脚本、资源和部署说明。
+- `plugins/`：算法插件包，包含节点定义、动态库、外部进程、资源和部署说明。
 - `worlds/`：可运行 World 文件，保存实体实例、组件初值、启用 Domain、时间和输出。
 - `runs/`：CLI 运行输出，包括日志、快照、事件和指标。
 
-`libraries/` 和 `plugins/` 不能混用：
+目录边界：
 
 - 不把动态库放进库目录。
 - 不把 Component / Entity / Domain 放进插件目录。
-- 库通过插件节点 id 引用算法，不关心插件来自动态库、脚本、远程服务还是内置实现。
+- 库通过插件节点 id 引用算法，不关心插件来自 NativeLibrary、ExternalProcess 还是 RemoteService。
 
 ## Project File
 
@@ -374,7 +374,9 @@ domain "base.Movement" name="Movement" {
 
 ### Plugin File
 
-`plugin.duan` 描述算法节点、端口、参数、接入方式和平台产物：
+`plugin.duan` 描述算法节点、端口、参数、接入方式和平台产物。
+
+NativeLibrary 示例：
 
 ```duan
 plugin "base.math" version="0.1.0" name="Math Nodes" {
@@ -388,13 +390,40 @@ plugin "base.math" version="0.1.0" name="Math Nodes" {
     input "position" type=record("base.Position")
     input "velocity" type=record("base.Velocity")
     input "dt" type=f64
-
     output "next_position" type=record("base.Position")
   }
+}
+```
 
-  node "base.clamp_position" name="Clamp Position" mode=Single {
-    input "position" type=record("base.Position")
-    output "position" type=record("base.Position")
+ExternalProcess 示例：
+
+```duan
+plugin "base.optimizer" version="0.1.0" name="Optimizer Nodes" {
+  backend ExternalProcess {
+    target "windows-x64" path="bin/windows-x64/optimizer.exe" protocol="jsonl"
+    target "linux-x64" path="bin/linux-x64/optimizer" protocol="jsonl"
+  }
+
+  node "base.optimize_route" name="Optimize Route" mode=Batch {
+    input "requests" type=array(record("base.RouteRequest"))
+    output "routes" type=array(record("base.RouteResult"))
+  }
+}
+```
+
+RemoteService 示例：
+
+```duan
+plugin "base.remote_ai" version="0.1.0" name="Remote AI Nodes" {
+  backend RemoteService {
+    endpoint env="DUAN_REMOTE_AI_ENDPOINT"
+    timeout_ms 3000
+    auth env="DUAN_REMOTE_AI_TOKEN"
+  }
+
+  node "base.predict_action" name="Predict Action" mode=Single {
+    input "state" type=record("base.AgentState")
+    output "intent" type=record("base.MoveIntent")
   }
 }
 ```
@@ -406,16 +435,9 @@ plugin "base.math" version="0.1.0" name="Math Nodes" {
 - `metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
 - Plugin 节点只能通过输入输出端口交换数据。
 - NativeLibrary backend 必须按 target 声明二进制路径和入口函数。
+- ExternalProcess backend 必须声明可执行文件、通信协议、超时和错误策略。
+- RemoteService backend 必须声明 endpoint、schema、超时、认证引用和错误策略。
 - Plugin 执行失败必须返回结构化错误，不能破坏 Runner。
-
-不同 backend 的文件放置：
-
-- Builtin：只声明节点 id 和 schema，由 DUAN runtime 提供实现。
-- NativeLibrary：动态库放在 `plugins/<plugin-id>/bin/<target>/`。
-- Script：脚本放在 `plugins/<plugin-id>/scripts/`。
-- RemoteService：只在 `plugin.duan` 声明 endpoint、schema 和认证引用，不把远程实现放入工程。
-- ExternalProcess：可执行文件放在 `plugins/<plugin-id>/bin/<target>/`。
-- Wasm：`.wasm` 模块放在 `plugins/<plugin-id>/wasm/`。
 
 ### World File
 
@@ -572,7 +594,7 @@ DUAN IR
 - 将 Plugin backend 编译为当前 target 的加载计划。
 - 为错误定位保留 source span，能回到文件、行列、节点和端口。
 
-IR 可以被解释执行，也可以在后续阶段作为代码生成、缓存、打包和跨语言调用的基础。
+IR 可以被解释执行，也可以在后续阶段作为代码生成、缓存和打包的基础。
 
 ## Runner
 
@@ -617,9 +639,11 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 - `plugin.duan` schema 完整。
 - Plugin id、node id 在工程内唯一。
 - 输入输出端口类型可解析。
+- 当前 backend 是第一阶段支持的类型，或被明确标记为 future/disabled。
 - NativeLibrary backend 对当前 target 有可用 artifact。
 - NativeLibrary entry 符合 DUAN 插件 ABI。
-- Script / RemoteService / ExternalProcess / Wasm backend 的入口、权限和错误策略完整。
+- ExternalProcess backend 的入口、协议、权限和错误策略完整。
+- RemoteService backend 的 endpoint、schema、超时、认证引用和错误策略完整。
 
 ### Orchestration Validation
 
@@ -670,7 +694,7 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - `duan format`：稳定格式化 `.duan` 文件。
 - `duan validate`：命令行校验。
 - `duan inspect`：查看库、插件、World、节点和 IR 摘要。
-- `duan plugin check`：检查当前 target 的插件 artifact、ABI 和入口函数。
+- `duan plugin check`：检查当前 target 的插件 artifact、backend 配置、ABI 或通信协议。
 - 语法高亮：VS Code / 编辑器插件。
 - 诊断协议：文件、行列、对象路径、错误码、修复建议。
 - 版本迁移：`duan migrate` 将旧 schema 升级到新 schema。
@@ -686,11 +710,10 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - 定义 Component / Entity / Domain / Plugin / World schema。
 - 实现 parser、syntax validator 和 `duan format`。
 
-### Static Execution
+### Execution Core
 
 - 实现 AST 到 DUAN IR 的编译。
 - 实现 Entity tick 和 Domain compute 的解释执行。
-- 支持 Builtin 和 NativeLibrary backend 的最小节点调用。
 - 支持 `duan validate`、`duan run`、`duan step`。
 
 ### Plugin Packaging
@@ -700,6 +723,12 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - 定义 DUAN 插件 ABI 和 `duan_plugin_register` 入口。
 - 实现 `duan plugin check`。
 
+### Plugin Integration
+
+- 支持 ExternalProcess backend。
+- 支持 RemoteService backend。
+- 增加 Plugin 性能指标、错误隔离和版本迁移。
+
 ### Visual Authoring
 
 - 建立 Component / Entity / Domain / Plugin / World 编辑器。
@@ -707,19 +736,14 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - 支持 Entity / Domain 编排图编辑，并保存回 `.duan`。
 - 支持运行预览和快照查看。
 
-### Plugin Expansion
+### Future Extension
 
-- 引入 Script backend。
-- 引入 RemoteService / ExternalProcess backend。
-- 引入 Wasm backend。
-- 增加 Plugin 性能指标、错误隔离和版本迁移。
+- 评估 Script backend。
+- 评估 Builtin backend。
+- 评估 Wasm backend。
 - 支持插件包安装、升级和目标平台过滤。
-
-### Platform Integration
-
 - 支持库、插件和 World 打包。
-- 支持 World 版本迁移。
-- 支持批量实验、回放、报告和外部系统集成。
+- 支持 World 版本迁移、批量实验、回放、报告和外部系统集成。
 
 ## Design Rules
 
@@ -728,6 +752,8 @@ DUAN DSL 必须配套工具，否则用户不可用：
 - CLI 必须能直接解析、校验和运行 `.duan` 文件，不能依赖生成 Rust。
 - Library 和 Plugin 必须分开：库负责模型资产，Plugin 负责算法执行节点。
 - Plugin 包统一放在工程级 `plugins/`，动态库放在插件包的 `bin/<target>/` 下。
+- 当前正式 backend 只包括 NativeLibrary、ExternalProcess、RemoteService。
+- Script、Builtin、Wasm 只能作为未来扩展，不作为当前承诺。
 - Component 可以装配到 Entity。
 - Entity / Domain 的逻辑用受控编排表达，不写通用代码。
 - 复杂算法必须进入 Plugin。
