@@ -2,32 +2,33 @@
 
 ## Context
 
-DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / Reaction` 这组运行时概念上，并通过 `Belief / Intent / Reality` 区分实体意图表达与域事实裁定。未来平台目标不是再增加一套“场景”“代理”或行业模型术语，而是在这些已有概念之上提供可视化建模能力：用户能够建立库、编辑 Component、装配 Entity、编辑 Domain、通过拖拽连线编排逻辑和算法，最终搭出一个可运行的 `World`。
+DUAN 当前核心已经稳定在 `World / Entity / Component / Domain / Event / Reaction` 这组运行时概念上，并通过 `Belief / Intent / Reality` 区分实体意图表达与域事实裁定。未来平台目标不是新增一套“场景”“代理”或行业模型术语，而是在这些已有概念之上提供可视化建模能力：用户能够建立库、编辑 Component、装配 Entity、编辑 Domain、通过拖拽连线编排逻辑和算法，最终搭出一个可运行的 `World`。
 
-本设计吸收旧规划中的可视化建模、插件接入、命令行验证、跨语言包装等方向，但重新收敛术语边界：
+本轮设计的关键修正是：编辑完成后的产物不能只是 Rust 代码，也不能要求 CLI 再走 Cargo 编译才能运行。可视化编辑器保存的文件必须是 CLI 能够直接解析、校验、编译为受控 IR 并执行的 DUAN 模型源文件。
 
-- `World` 是唯一运行对象；产品界面可以叫“场景”，但核心设计不新增 Scenario 概念。
-- 库不是插件。库负责模型资产，插件负责输入-计算-输出的算法执行。
-- 编排是可视化编辑能力：用户看到节点、端口、连线、条件和循环，但第一阶段不把这些结构作为手写源格式。
-- Event / Reaction 仍是运行时机制，不作为用户建库时的主资产。
+因此主线调整为：
 
-## Goal
+- `.duan` 文件是 Component / Entity / Domain / Plugin / World 的权威源。
+- 编辑器直接读写 `.duan` 文件。
+- `duan-cli` 直接解析 `.duan` 文件，校验后编译为 DUAN IR 并运行。
+- Rust 是 runtime / CLI / 高性能插件实现语言，不是编辑结果的必经生成目标。
 
-建立一套面向可视化编辑的 DUAN 平台架构，使后续能够支持：
+## Goals
 
 - 建立可复用的 Component / Entity / Domain 库。
-- 在编辑 Component、Entity、Domain、World 时都预留拖拽连线表达数据流与逻辑的能力。
-- 通过插件接入算法节点，插件只暴露端口契约与执行方式，不定义底层业务分类。
-- 将可编辑 World 文件校验并装配成运行态 `World`。
-- 为 CLI、桌面编辑器、跨语言调用和后续动态插件预留一致边界。
+- Component / Entity / Domain 都能通过结构化 `.duan` 文件定义和可视化编辑。
+- Entity / Domain 的逻辑通过受控编排表达，支持输入、输出、条件、循环和插件调用。
+- Plugin 只定义算法节点的端口、参数和接入方式；复杂计算由插件执行。
+- World 文件直接引用库资产，配置实体实例、组件初值、启用 Domain、时间和输出。
+- CLI 在没有可视化编辑器、没有生成 Rust 的情况下也能直接 validate / run。
 
 ## Non-Goals
 
 - 不把 Scenario、Agent、Task、Sensor、Physics 等上层术语写进核心模型。
-- 不把 Event / Reaction 做成可拖拽库资产。
-- 不要求第一阶段实现动态插件、脚本插件或远程插件，但设计必须能容纳它们。
-- 不允许插件直接读写运行态 `World`、`Snapshot`、`CommandBuffer` 等内部结构。
-- 不把编辑器的半成品状态直接塞进运行态 `World`。
+- 不把 Event / Reaction 做成库资产；事件仍由运行逻辑在需要的位置发出，Reaction 仍是运行机制。
+- 不把 DUAN DSL 做成通用编程语言；复杂算法必须进入 Plugin。
+- 不允许 Plugin 直接读写运行态 `World`、`Snapshot`、`CommandBuffer` 等内部结构。
+- 不把编辑器的半成品状态塞进运行态 `World`。
 
 ## Core Model
 
@@ -64,22 +65,23 @@ Library
 - Domain 读写哪些 Component。
 - 这些资产在编辑器中如何展示、如何校验、如何实例化。
 
-库不负责执行算法。库可以引用插件节点，但库本身不是插件。
+库不负责执行算法。库可以引用 Plugin 节点，但库本身不是 Plugin。
 
 ### Plugin
 
-插件是算法执行单元，解决“输入 -> 计算 -> 输出”：
+Plugin 是算法执行单元，解决“输入 -> 计算 -> 输出”：
 
 ```text
-PluginPackage
+Plugin
 ├── backend
 ├── node_defs
 └── executor
 ```
 
-底层只按接入方式区分插件：
+底层只按接入方式区分 Plugin：
 
-- Static：编译期接入。
+- Builtin：内置节点。
+- Rust：Rust 实现的本地节点。
 - Dynamic Library：本地动态库接入。
 - Script Runtime：脚本运行时接入。
 - Remote Service：远程服务接入。
@@ -87,385 +89,61 @@ PluginPackage
 
 底层不按“运动、决策、校验、转换、探测”等纵向业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
 
-### Visual Orchestration
+## DUAN DSL
 
-可视化编排是编辑器层能力，不是 DUAN 的新增核心术语，也不是第一阶段的手写文件格式。用户在界面上看到的是节点、端口、连线、条件、循环和分组；平台内部可以把它转换成生成 Rust、受控 IR 或运行 adapter。
-
-底层只保留稳定的结构语义：
-
-- Source：从当前上下文读取数据。
-- PluginCall：调用插件暴露的输入输出节点。
-- Sink：将结果写回当前上下文允许的位置。
-- Constant / Parameter：常量和参数入口。
-- Branch：根据 bool 输入选择 true / false 出口。
-- Switch：根据枚举、字符串或整数选择出口。
-- Loop：有边界的循环结构，例如遍历集合、带最大次数的 while 或 repeat。
-- Merge / Sequence / Group：合并分支、顺序组织和复合节点。
-
-这些结构用于解释可视化编辑能力和未来生成目标，不要求用户手写。业务节点类型不进入底层。一个 `PluginCall` 可以在用户分类中叫“积分算法”“策略选择”“指标计算”，但平台只关心输入端口、输出端口、参数 schema 和接入方式。
-
-第一阶段落地时，Component / Entity / Domain 逻辑用 Rust 表达；World 装配用 `*.world.toml` 表达。未来可视化编排如果生成 IR，也必须满足：
-
-- 所有可执行入口明确。
-- 数据传递和执行顺序明确。
-- 条件与循环边界可验证。
-- 同一输入下执行顺序可复现。
-- 写回位置不能越过 Component / Entity / Domain / World 的权限边界。
-
-### World Config
-
-可编辑 World 配置是运行态 `World` 的保存形态，不是新的核心对象。它保存：
-
-- World 元数据。
-- 依赖的 Library。
-- Entity 实例及其 Component 初始值。
-- 启用的 Domain 实例及参数。
-- 时间、输出、运行入口和编辑器布局。
-- 版本信息与迁移记录。
-
-World 配置不保存运行态 `Snapshot`、`EventBuffer`、`CommandBuffer`、调度缓存、dirty 标记，也不保存算法逻辑。
-
-## Authoring Levels
-
-### Component Authoring
-
-编辑 Component 时，用户定义字段、类型、默认值、单位、显示信息、约束和派生逻辑。第一阶段这些内容由 Rust struct、宏属性、trait impl 和普通函数表达，catalog 负责导出给编辑器。
-
-Component 可视化编辑未来需要覆盖：
-
-- 字段默认值。
-- 字段派生和显示值。
-- 单位换算。
-- 字段约束和校验。
-- 数据归一化。
-
-权限约束：
-
-- 只能读写本组件实例字段。
-- 不能访问 World。
-- 不能跨实体读取。
-- 不能裁定 `Reality`。
-
-第一阶段 Rust 示例：
-
-```rust
-#[derive(Clone, Default, DuanComponent)]
-#[duan(id = "base.Velocity", kind = Reality, name = "Velocity")]
-pub struct Velocity {
-    #[duan(unit = "m/s", default = 0.0)]
-    pub x: f64,
-    #[duan(unit = "m/s", default = 0.0)]
-    pub y: f64,
-}
-
-impl Velocity {
-    pub fn speed(&self) -> f64 {
-        (self.x * self.x + self.y * self.y).sqrt()
-    }
-}
-```
-
-### Entity Authoring
-
-编辑 Entity 时，用户装配 Component，并定义实体行为。实体行为表达“这个实体如何更新自身认知和意图”。第一阶段实体行为由 Rust `Entity::tick` 承载。
-
-Entity 定义包含：
-
-- 必需 Component。
-- 可选 Component。
-- 默认 Component 值。
-- Entity 参数。
-- Entity tick 实现。
-
-Entity 行为的职责：
-
-- 组件默认值联动。
-- 实体级校验。
-- 实体参数映射。
-- 读取自身组件和允许的快照输入。
-- 产生自身 `Belief / Intent`。
-- 表达条件判断、状态机、循环遍历和提前退出等实体内部行为。
-
-权限约束：
-
-- 可以读取自身组件。
-- 可以读取执行契约允许的 Snapshot 数据。
-- 只能写自身 `Belief / Intent`。
-- 不能直接写 `Reality`。
-- 不能直接 spawn / destroy，除非通过 DUAN 运行时允许的命令路径表达。
-
-第一阶段 Rust 示例：
-
-```rust
-impl Entity for MovingObject {
-    fn tick(ctx: &mut EntityContext) {
-        if ctx.read::<Health>().is_some_and(|health| health.value <= 0.0) {
-            return;
-        }
-
-        for target in ctx.nearby_targets() {
-            if target.is_reachable() {
-                ctx.intent(MoveIntent::towards(target.position));
-                break;
-            }
-        }
-    }
-}
-```
-
-未来可视化实体编排可以把这类条件和循环显示为拖拽连线，但保存时应生成 Rust 或受控 IR，而不是让用户维护边表。
-
-### Domain Authoring
-
-编辑 Domain 时，用户定义域的读写边界，并定义事实裁定逻辑。Domain 逻辑表达“根据输入和算法如何裁定 Reality”。第一阶段由 Rust `Domain` 实现承载。
-
-Domain 定义包含：
-
-- `reads` Component 集合。
-- `writes` Component 集合。
-- 参数 schema。
-- `after` 依赖。
-- Domain compute 实现。
-
-Domain 逻辑的职责：
-
-- 选择参与计算的实体集合。
-- 从 Snapshot / Intent / Runtime / Parameter 读取输入。
-- 调用插件节点。
-- 根据条件选择不同算法路径。
-- 在受控循环中遍历候选集合或批处理结果。
-- 合并输出。
-- 写回授权的 `Reality`。
-- 必要时发出运行时 Event。
-
-权限约束：
-
-- 输入来源必须落在 `reads` 或运行时上下文中。
-- 输出写回必须落在 `writes` 中。
-- 不能写其他 Domain 负责的 `Reality`。
-- 插件不能绕过 Domain 直接访问 World。
-
-第一阶段 Rust 示例：
-
-```rust
-impl Domain for MovementDomain {
-    type Reads = duan::component_set!(Position, Velocity);
-    type Writes = duan::component_set!(Position);
-    type After = duan::domain_set!();
-
-    fn compute(&mut self, ctx: &mut DomainContext<Self>, dt: f64) {
-        for entity in ctx.query::<(Position, Velocity)>() {
-            let next = integrate_motion(entity.position, entity.velocity, dt);
-
-            if self.can_move(entity.id, next) {
-                ctx.write(entity.id, next);
-            } else {
-                ctx.write(entity.id, self.clamp_position(next));
-            }
-        }
-    }
-}
-```
-
-未来可视化 Domain 编排可以把选择实体集合、条件分支、循环和插件调用显示出来，但仍必须由生成 adapter 通过 `DomainContext` 写回授权 `Reality`。
-
-### World Authoring
-
-编辑 World 时，用户创建 Entity 实例、配置 Component 初始值、启用 Domain、设置运行参数和输出。第一阶段 World 编辑就是编辑 `*.world.toml`，不在 World 文件里保存算法逻辑。
-
-World 配置的职责：
-
-- 创建和组织 Entity 实例。
-- 配置 Domain 实例。
-- 绑定全局参数。
-- 配置输出、日志、回放和批量运行。
-- 组织编辑器视图中的空间布局、关系图和分组。
-
-权限约束：
-
-- World 配置是装配层，不直接改写运行帧内事实。
-- 运行开始前通过 Runner 构建 `World`。
-- 运行中状态变化必须服从 `World::step` 执行契约。
-
-## Plugin System
-
-### Node Contract
-
-插件暴露的是可执行节点：
+DUAN DSL 是专用模型描述语言，不是通用编程语言。它由三部分组成：
 
 ```text
-NodeDef
-├── id
-├── display_name
-├── inputs
-├── outputs
-├── params_schema
-├── execution_mode
-├── state_policy
-└── metadata
+DUAN DSL
+├── 模型结构：Component / Entity / Domain / Plugin / World
+├── 受控编排：节点、端口、连线、条件、循环、写回
+└── 小表达式：常量、字段引用、比较、布尔组合、基础算术
 ```
 
-端口必须有稳定类型：
+设计要求：
 
-- 标量：bool、int、float、string。
-- 结构：record、tuple、vector。
-- 列表：array、batch。
-- 时间：duration、timestamp。
-- 枚举：enum。
-- 引用：entity id、component key，仅作为数据值，不暴露内部指针。
+- 人可以阅读和少量手写。
+- 编辑器可以无损读写。
+- CLI 可以直接解析、校验和执行。
+- 格式化、高亮、诊断和自动补全可以按 DSL 自己的语法实现。
+- 复杂算法不写在 DSL 里，只通过 Plugin 节点调用。
 
-`metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
+语法建议采用 KDL 风格的结构化文本，但文件扩展名固定为 `.duan`。这里的重点不是引入 KDL 作为产品术语，而是采用“节点 + 属性 + 子块”的清晰结构。
 
-### Execution Mode
-
-节点执行模式描述如何调用：
-
-- Single：单输入单输出。
-- PerEntity：逐实体调用。
-- Batch：批量输入、批量输出。
-- Stateful：节点持有内部状态。
-- Async：异步执行。
-- Streaming：流式输入输出。
-
-第一阶段可以只实现 Single / PerEntity / Batch，但 schema 需要预留后续模式。
-
-### Backend
-
-插件接入方式独立于节点语义：
-
-```text
-PluginBackend
-├── Static
-├── DynamicLibrary
-├── ScriptRuntime
-├── RemoteService
-└── ExternalProcess
-```
-
-不同 backend 只影响加载、调用、错误隔离、性能和部署，不改变图语义。
-
-### Error Contract
-
-插件执行不能 panic 破坏整个运行器。插件调用必须返回结构化结果：
-
-```text
-PluginResult
-├── outputs
-├── warnings
-├── metrics
-└── error
-```
-
-调用上下文决定错误策略：
-
-- Component 逻辑：标记字段校验失败。
-- Entity 逻辑：跳过本实体 tick 或写入默认 Intent。
-- Domain 逻辑：失败当前 World、跳过实体、使用上一值或发出 Event。
-- World 装配：停止构建、跳过初始化步骤或记录诊断。
-
-## Validation
-
-验证系统是平台核心能力，应由 CLI、Editor、Runner 共用。
-
-### Library Validation
-
-- Component 字段类型、默认值、单位和约束合法。
-- Entity 必需组件存在。
-- Entity 可选组件引用合法。
-- Domain reads / writes 引用合法 Component。
-- Domain writes 不在同一运行组合中冲突。
-- 引用的插件节点存在。
-- 插件节点端口类型可被 Rust 调用或未来可视化编排使用。
-
-### Plugin Validation
-
-- 插件包可加载。
-- NodeDef 唯一且 schema 完整。
-- 输入输出端口类型可序列化。
-- backend 能力支持声明的 execution mode。
-- 版本与 World / Library 要求兼容。
-
-### Logic Validation
-
-第一阶段逻辑由 Rust 承载，验证重点放在编译期和 catalog：
-
-- Rust library crate 能通过 Cargo 构建。
-- derive / attribute macro 能导出完整 catalog。
-- Entity 声明的必需 Component 与 `bundle` 一致。
-- Domain `Reads / Writes / After` 能映射到 catalog 中的 Component / Domain。
-- 插件节点输入、输出和参数类型可序列化，并能生成稳定 schema。
-- 静态插件节点能被 Rust 代码直接调用。
-
-未来引入可视化编排后，再增加针对节点、端口、连线、条件、循环边界和写回权限的图验证。图验证是编辑器和生成器能力，不是第一阶段手写源格式要求。
-
-### World Validation
-
-- 依赖库可解析；如果声明外部插件，插件也必须可解析。
-- Entity 实例引用合法 EntityDef。
-- Component 实例满足 EntityDef 装配规则。
-- Component 值符合字段 schema。
-- Domain 实例参数合法。
-- Domain 调度依赖无环。
-- World 文件版本可迁移。
-
-验证结果必须定位到可操作对象：Rust 类型、宏属性、字段、实体实例、域实例、插件节点或 World 配置项。未来可视化编排错误再定位到节点、端口和连线。
-
-## Rust-Hosted DSL and Project Layout
-
-可视化编辑需要可保存的源文件，但不应该为 DUAN 重新发明一门完整语言。主路线改为借用 Rust：库、组件、实体、域、算法和 catalog 都由 Rust crate 定义，直接使用 rustfmt、rust-analyzer、Cargo、类型系统、测试和文档工具。World 文件只保存一次具体装配和参数，不保存算法逻辑。
-
-### Format Choice
-
-第一阶段采用 Rust-hosted DSL：
-
-- Component / Entity / Domain / Plugin Node 由 Rust 类型、trait impl、attribute macro 和 catalog macro 定义。
-- Catalog 由 Rust 代码导出，供 CLI 和未来编辑器读取。
-- World 装配使用 `*.world.toml`，只描述实体实例、组件初值、启用域、参数和输出。
-- Runner 内部仍可以把 catalog + WorldConfig 编译成图 IR，但 IR 是机器产物，不是用户手写格式。
-
-这条路线避免自研 parser、formatter、LSP 和高亮系统。Rust 负责代码表达能力，TOML 负责轻量装配配置。
-
-### Project Structure
+## Project Layout
 
 假设本地已经安装 `duan-cli`，一个普通仿真工程建议采用以下结构：
 
 ```text
 my-simulation/
 ├── duan.toml
-├── Cargo.toml
 ├── libraries/
 │   └── base/
-│       ├── Cargo.toml
-│       └── src/
-│           ├── lib.rs
-│           ├── components.rs
-│           ├── entities.rs
-│           ├── domains.rs
-│           ├── plugins.rs
-│           └── catalog.rs
+│       ├── library.duan
+│       ├── components/
+│       │   ├── position.duan
+│       │   └── velocity.duan
+│       ├── entities/
+│       │   └── moving_object.duan
+│       ├── domains/
+│       │   └── movement.duan
+│       └── plugins/
+│           └── math.duan
 ├── worlds/
-│   └── demo.world.toml
+│   └── demo.world.duan
 ├── runs/
 │   └── .gitkeep
-├── tests/
-│   └── demo_world.rs
 └── README.md
 ```
 
 目录职责：
 
-- `duan.toml`：DUAN 工程入口，告诉 `duan-cli` 从哪里加载库和默认 World。
-- 根 `Cargo.toml`：Rust workspace，管理本工程里的仿真库 crate。
-- `libraries/`：用户自己的 DUAN 库，每个库是一个 Rust crate。
-- `worlds/`：World 装配配置，只写实例、参数、输出，不写算法。
+- `duan.toml`：工程入口，声明库路径、默认 World、输出目录和 CLI 选项。
+- `libraries/`：模型资产库，每个库包含 Component / Entity / Domain / Plugin 定义。
+- `worlds/`：可运行 World 文件，保存实体实例、组件初值、启用 Domain、时间和输出。
 - `runs/`：CLI 运行输出，包括日志、快照、事件和指标。
-- `tests/`：针对库和 World 装配的 Rust 测试。
 
-如果后续需要外部插件，可以增加 `plugins/`，但第一阶段插件节点也可以先写在库 crate 里。
-
-### Project File
-
-`duan.toml` 是 CLI 入口：
+`duan.toml` 只做工程入口，不表达模型逻辑：
 
 ```toml
 [project]
@@ -473,342 +151,475 @@ id = "my-simulation"
 name = "My Simulation"
 
 [libraries]
-base = "libraries/base"
+base = "libraries/base/library.duan"
 
 [defaults]
-world = "worlds/demo.world.toml"
+world = "worlds/demo.world.duan"
 output_dir = "runs"
 ```
 
-根 `Cargo.toml` 使用标准 workspace：
+## File Formats
 
-```toml
-[workspace]
-members = [
-  "libraries/base",
-]
-resolver = "2"
-```
+### Library File
 
-`duan-cli` 可以通过 `duan.toml` 找到库路径，通过 Cargo 构建或加载库 catalog，再读取 World 配置运行。
+`library.duan` 描述库元数据和资产入口：
 
-### Library Crate
+```duan
+library "base" version="0.1.0" name="Base Library" {
+  components {
+    use "components/position.duan"
+    use "components/velocity.duan"
+  }
 
-一个库就是一个 Rust crate。`libraries/base/src/lib.rs` 只组织模块和导出 catalog 注册函数：
+  entities {
+    use "entities/moving_object.duan"
+  }
 
-```rust
-pub mod catalog;
-pub mod components;
-pub mod domains;
-pub mod entities;
-pub mod plugins;
+  domains {
+    use "domains/movement.duan"
+  }
 
-pub use catalog::register;
-```
-
-库 crate 的职责：
-
-- 定义 Component Rust 类型。
-- 定义 Entity Rust 类型和 `Entity` 实现。
-- 定义 Domain Rust 类型和 `Domain` 实现。
-- 定义可复用插件节点或算法函数。
-- 导出 catalog，让 CLI / Editor 知道有哪些可用资产、字段、参数和构造器。
-
-### Component Definition
-
-Component 用 Rust struct 定义，并通过宏导出编辑器元数据：
-
-```rust
-#[derive(Clone, Default, DuanComponent)]
-#[duan(id = "base.Position", kind = Reality, name = "Position")]
-pub struct Position {
-    #[duan(unit = "m", default = 0.0)]
-    pub x: f64,
-    #[duan(unit = "m", default = 0.0)]
-    pub y: f64,
+  plugins {
+    use "plugins/math.duan"
+  }
 }
 ```
 
-宏负责生成或注册：
+库文件不隐式扫描目录，所有入口显式声明，方便校验、迁移和打包。
 
-- Component id。
-- `Belief / Intent / Reality` 种类。
-- 字段名称、类型、默认值、单位和显示元数据。
-- 组件值的序列化 / 反序列化入口。
+### Component File
 
-组件内部派生值、校验和格式化优先用 Rust 函数或 trait 实现，不在第一阶段要求图形化表达。
+Component 文件定义字段、类型、默认值、单位、约束和显示信息：
 
-### Entity Definition
+```duan
+component "base.Position" name="Position" kind=Reality {
+  field "x" type=f64 default=0.0 unit="m"
+  field "y" type=f64 default=0.0 unit="m"
 
-Entity 用 Rust 类型实现 DUAN 的 `Entity` trait，并通过元数据声明组件装配：
+  validate {
+    check "finite_x" expr="is_finite(x)"
+    check "finite_y" expr="is_finite(y)"
+  }
+}
+```
 
-```rust
-#[derive(DuanEntity)]
-#[duan(id = "base.MovingObject", name = "Moving Object")]
-#[duan(require(Position, Velocity))]
-pub struct MovingObject;
+规则：
 
-impl Entity for MovingObject {
-    fn bundle() -> impl ComponentBundle + Send + 'static {
-        (Position::default(), Velocity::default())
+- `kind` 只能是 `Belief`、`Intent` 或 `Reality`。
+- 字段类型必须来自 DUAN 类型系统。
+- Component 内部只允许字段级约束、小表达式和显示元数据。
+- Component 不能读取 World，不能跨 Entity 读取，不能裁定 `Reality`。
+
+### Entity File
+
+Entity 文件定义组件装配、参数和 tick 编排：
+
+```duan
+entity "base.MovingObject" name="Moving Object" {
+  components {
+    require "base.Position"
+    require "base.Velocity"
+    optional "base.Health"
+  }
+
+  params {
+    param "decision_interval" type=f64 default=1.0
+  }
+
+  tick {
+    source "health" component="base.Health"
+    branch "alive" when="health.value > 0.0" {
+      true {
+        call "choose" plugin="base.choose_action" {
+          input "position" from=component("base.Position")
+          input "velocity" from=component("base.Velocity")
+          output "intent" to=intent("base.MoveIntent")
+        }
+      }
+      false {
+        noop
+      }
+    }
+  }
+}
+```
+
+规则：
+
+- Entity 可以装配多个 Component。
+- Entity tick 可以读取自身 Component 和执行契约允许的 Snapshot 数据。
+- Entity tick 只能写自身 `Belief / Intent`。
+- Entity 不能直接写 `Reality`。
+- Entity 不能直接 spawn / destroy，除非通过 DUAN 运行时允许的命令路径表达。
+
+### Domain File
+
+Domain 文件定义事实裁定边界、参数、依赖和 compute 编排：
+
+```duan
+domain "base.Movement" name="Movement" {
+  reads {
+    component "base.Position"
+    component "base.Velocity"
+    intent "base.MoveIntent"
+  }
+
+  writes {
+    component "base.Position"
+  }
+
+  after {}
+
+  params {
+    param "max_step" type=f64 default=10.0
+  }
+
+  compute {
+    for_each "entity" with=["base.Position", "base.Velocity"] {
+      call "integrate" plugin="base.integrate_motion" {
+        input "position" from=component("base.Position")
+        input "velocity" from=component("base.Velocity")
+        input "dt" from=runtime("delta_time")
+        output "next_position" to=local("next")
+      }
+
+      branch "can_move" when="distance(component('base.Position'), local('next')) <= param('max_step')" {
+        true {
+          write component="base.Position" from=local("next")
+        }
+        false {
+          call "clamp" plugin="base.clamp_position" {
+            input "position" from=local("next")
+            output "position" to=component("base.Position")
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+规则：
+
+- Domain 的输入必须来自 `reads` 或运行时上下文。
+- Domain 的写回必须落在 `writes` 中。
+- Domain 不能写其他 Domain 负责的 `Reality`。
+- Plugin 不能绕过 Domain 直接访问 World。
+- Domain 可以在逻辑中发出 Event，但 Event 不是库资产。
+
+### Plugin File
+
+Plugin 文件描述算法节点、端口、参数和接入方式：
+
+```duan
+plugin "base.math" name="Math Nodes" {
+  backend Rust crate="duan_plugins_base" entry="register"
+
+  node "base.integrate_motion" name="Integrate Motion" mode=PerEntity {
+    input "position" type=record("base.Position")
+    input "velocity" type=record("base.Velocity")
+    input "dt" type=f64
+
+    output "next_position" type=record("base.Position")
+  }
+
+  node "base.clamp_position" name="Clamp Position" mode=Single {
+    input "position" type=record("base.Position")
+    output "position" type=record("base.Position")
+  }
+}
+```
+
+规则：
+
+- Plugin 不定义业务纵向分类。
+- `metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
+- Plugin 节点只能通过输入输出端口交换数据。
+- Plugin 执行失败必须返回结构化错误，不能破坏 Runner。
+
+### World File
+
+World 文件描述一次可运行装配：
+
+```duan
+world "demo" name="Demo World" {
+  use library="base"
+
+  time {
+    delta_time 0.016
+    duration 10.0
+  }
+
+  entity "object_001" def="base.MovingObject" {
+    component "base.Position" {
+      x 0.0
+      y 0.0
     }
 
-    fn tick(ctx: &mut EntityContext) {
-        // Entity 逻辑用 Rust 写，输出仍受 DUAN 契约约束。
+    component "base.Velocity" {
+      x 1.0
+      y 0.0
     }
+  }
+
+  domain "movement" def="base.Movement" {
+    param "max_step" 10.0
+  }
+
+  outputs {
+    snapshots "runs/demo/snapshots.jsonl"
+    events "runs/demo/events.jsonl"
+    logs "runs/demo/run.log"
+  }
 }
 ```
 
-Entity 的逻辑判断、循环、状态机和策略先用 Rust 表达。未来如果要可视化编辑 Entity 行为，可以由编辑器生成 Rust 或生成内部 IR，但用户源格式不直接写边表。
+规则：
 
-### Domain Definition
+- World 是运行态 `World` 的保存形态，不是新核心术语。
+- World 文件只保存装配、参数、时间和输出。
+- World 文件可以保存编辑器布局，但必须放在 `editor` 命名空间下，不参与运行语义。
+- World 文件不保存运行态 `Snapshot`、`EventBuffer`、`CommandBuffer`、调度缓存或 dirty 标记。
 
-Domain 用 Rust 实现，继续以 `Reads / Writes / After` 作为事实裁定边界：
+## Orchestration
 
-```rust
-#[derive(DuanDomain)]
-#[duan(id = "base.MovementDomain", name = "Movement Domain")]
-pub struct MovementDomain {
-    #[duan(default = 10.0)]
-    pub max_step: f64,
-}
+Entity / Domain 的逻辑由受控编排表达。编排结构包含：
 
-impl Domain for MovementDomain {
-    type Reads = duan::component_set!(Position, Velocity);
-    type Writes = duan::component_set!(Position);
-    type After = duan::domain_set!();
+- Source：从当前上下文读取数据。
+- PluginCall：调用 Plugin 节点。
+- Sink / Write：写回当前上下文允许的位置。
+- Constant / Parameter：常量和参数入口。
+- Branch：条件分支。
+- Switch：枚举、字符串或整数分支。
+- Loop：有边界的循环，例如 `for_each`、`while`、`repeat`。
+- Merge / Sequence / Group：合并分支、顺序组织和复合节点。
 
-    fn compute(&mut self, ctx: &mut DomainContext<Self>, dt: f64) {
-        // Domain 算法用 Rust 写，写入仍只能落在 Writes 声明内。
-    }
-}
-```
+控制规则：
 
-条件、循环、分支和批处理全部先使用 Rust。Catalog 只暴露 Domain 读写边界、参数 schema、默认值和构造器。
+- 每个可执行逻辑块必须有确定入口。
+- 数据传递和执行顺序必须明确。
+- 条件表达式必须使用受控表达式语言。
+- 循环必须有可验证边界，例如集合输入、最大迭代次数或显式终止条件。
+- 同一输入下执行顺序必须可复现。
+- 写回位置不能越过 Entity / Domain 权限边界。
 
-### Plugin Node Definition
+这套编排既可以由人少量手写，也可以由编辑器以节点、端口和连线形式展示。编辑器保存时仍落回 `.duan` 文件，CLI 不依赖编辑器即可执行。
 
-插件解决输入-计算-输出。第一阶段不强制动态插件，先允许库 crate 内定义静态节点：
+## Expression Model
 
-```rust
-#[derive(DuanNode)]
-#[duan(id = "base.integrate_motion", name = "Integrate Motion")]
-pub struct IntegrateMotion;
+DUAN DSL 内置小表达式，只服务于条件、简单计算、参数映射和字段校验。
 
-impl AlgorithmNode for IntegrateMotion {
-    type Input = MotionInput;
-    type Output = MotionOutput;
-    type Params = MotionParams;
+允许：
 
-    fn execute(input: Self::Input, params: &Self::Params) -> Self::Output {
-        // pure calculation
-    }
-}
-```
+- 字面量：bool、int、float、string。
+- 字段引用：`health.value`。
+- 上下文引用：`component('base.Position')`、`intent('base.MoveIntent')`、`param('max_step')`、`runtime('delta_time')`、`local('next')`。
+- 比较：`==`、`!=`、`<`、`<=`、`>`、`>=`。
+- 布尔组合：`and`、`or`、`not`。
+- 基础算术：`+`、`-`、`*`、`/`。
+- 少量内置纯函数：`is_finite`、`min`、`max`、`clamp`、`distance`。
 
-底层仍只按接入方式区分插件 backend。业务分类、标签和目录由用户元数据决定。动态库、脚本和远程服务可以在后续阶段接入，但不影响第一阶段的 Rust-hosted 设计。
+不允许：
 
-### Catalog Registration
+- 任意函数定义。
+- 文件、网络、系统调用。
+- 反射或动态类型访问。
+- 无限递归。
+- 直接访问运行态内部结构。
 
-`catalog.rs` 把库资产注册给平台：
+表达式能力不够时，必须封装为 Plugin 节点。
 
-```rust
-pub fn register(registry: &mut duan_catalog::Registry) {
-    registry.component::<Position>();
-    registry.component::<Velocity>();
-    registry.entity::<MovingObject>();
-    registry.domain::<MovementDomain>();
-    registry.node::<IntegrateMotion>();
-}
-```
+## CLI Flow
 
-`duan-cli inspect library base` 应能输出 catalog JSON，供编辑器和调试使用：
-
-```json
-{
-  "components": ["base.Position", "base.Velocity"],
-  "entities": ["base.MovingObject"],
-  "domains": ["base.MovementDomain"],
-  "nodes": ["base.integrate_motion"]
-}
-```
-
-Catalog 是编辑器的资产来源；Rust 源码是库的真实定义来源。
-
-### World Config
-
-World 文件只保存装配，不保存算法逻辑。建议第一阶段使用 TOML：
-
-```toml
-[world]
-id = "demo"
-name = "Demo World"
-
-[time]
-delta_time = 0.016
-duration = 10.0
-
-[[entities]]
-id = "object_001"
-def = "base.MovingObject"
-
-[entities.components."base.Position"]
-x = 0.0
-y = 0.0
-
-[entities.components."base.Velocity"]
-x = 1.0
-y = 0.0
-
-[[domains]]
-def = "base.MovementDomain"
-
-[domains.params]
-max_step = 10.0
-
-[outputs]
-snapshots = "runs/demo/snapshots.jsonl"
-events = "runs/demo/events.jsonl"
-logs = "runs/demo/run.log"
-```
-
-World config 的职责：
-
-- 引用 EntityDef 创建实例。
-- 填写 Component 初始值。
-- 启用 Domain 并填写参数。
-- 设置时间和输出。
-
-World config 不表达 `if`、`for`、算法调用或组件内部逻辑。这些属于 Rust 库或未来可视化图编辑器生成的实现。
-
-### CLI Minimum Flow
-
-第一阶段即使没有可视化编辑器，也应支持以下命令：
+CLI 是第一阶段最重要的非 UI 入口：
 
 ```text
 duan validate
+duan validate worlds/demo.world.duan
 duan run
-duan run worlds/demo.world.toml
+duan run worlds/demo.world.duan
+duan step worlds/demo.world.duan --steps 1
 duan inspect library base
-duan catalog export base --output runs/base.catalog.json
+duan inspect world worlds/demo.world.duan
+duan format
+duan format worlds/demo.world.duan
 ```
 
 最小运行流程：
 
 ```text
 read duan.toml
-build/load Rust library catalog through Cargo
-load World TOML
-validate World config against catalog
+load library.duan
+load component/entity/domain/plugin files
+load world.duan
+parse to AST
+validate references, types, permissions, orchestration, plugin ports
+compile to DUAN IR
 instantiate runtime World
-run or step
+run step loop
 write outputs under runs/
 ```
 
-### File Format Rules
+CLI 不需要生成 Rust 才能运行。后续可以增加 `duan compile --target rust` 或 `duan package`，但它们是优化和发布能力，不是运行前提。
 
-- Rust 源码是 Component / Entity / Domain / Plugin Node 的权威定义。
-- `duan.toml` 是工程入口。
-- `*.world.toml` 只保存 World 装配和参数。
-- Catalog JSON 是导出产物，不作为手写源文件。
-- 运行输出必须进入 `runs/`。
-- 编辑器未来可以编辑 `*.world.toml`，也可以生成 Rust 库代码；但不能另存一套绕过 Rust/catalog 的模型真相源。
+## DUAN IR
+
+DUAN IR 是 CLI 和 Runner 的内部强类型表示，不作为用户手写格式。
+
+```text
+DUAN IR
+├── ComponentSchema
+├── EntitySchema
+├── DomainSchema
+├── PluginNodeSchema
+├── WorldConfig
+├── LogicPlan
+└── RuntimePlan
+```
+
+职责：
+
+- 消除文本语法细节。
+- 解析所有引用。
+- 固化类型、端口和权限。
+- 将 Entity tick 和 Domain compute 编译为可解释执行计划。
+- 为错误定位保留 source span，能回到文件、行列、节点和端口。
+
+IR 可以被解释执行，也可以在后续阶段作为代码生成、缓存、打包和跨语言调用的基础。
 
 ## Runner
 
-Runner 负责从 `duan.toml`、Rust library catalog 和 `*.world.toml` 构建运行态 `World`：
+Runner 负责从 DUAN IR 构建运行态 `World`：
 
 ```text
-load duan.toml
-build/load Rust library crates
-collect exported catalog
-load World TOML
-validate
-instantiate Entity and Component bundles
-instantiate Domain values
-register required runtime handlers
+load DUAN IR
+instantiate Component storage
+instantiate Entity definitions and tick plans
+instantiate Domain definitions and compute plans
+load Plugin executors
 build World
 step / run / pause / resume
 collect snapshots / events / logs / metrics
 ```
 
-Runner 不应让插件直接访问运行态 `World`。第一阶段 Domain 算法直接由 Rust `Domain` 实现承载，Runner 只负责参数反序列化、实例化和调度。后续如果引入可视化图或插件节点，仍必须由生成的 Rust adapter 或受控 IR adapter 通过 `DomainContext` 写回授权 Reality。
+Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通过 Entity 执行上下文读取自身数据并写 `Belief / Intent`。Domain 编排只能通过 Domain 执行上下文读取声明输入并写回授权 `Reality`。
 
-Entity 逻辑同理：第一阶段使用 Rust `Entity::tick`。后续可视化行为编辑可以生成 Rust 或生成受控 IR，但不能绕过 `Belief / Intent / Reality` 边界。
+## Validation
+
+验证系统由 CLI、Editor、Runner 共用。
+
+### Syntax Validation
+
+- `.duan` 文件语法合法。
+- 关键节点、属性和子块完整。
+- 字符串、数字、枚举和表达式能解析。
+- 每个错误都有文件、行列和对象路径。
+
+### Library Validation
+
+- Component 字段类型、默认值、单位和约束合法。
+- Entity 必需 Component 存在。
+- Entity 可选 Component 引用合法。
+- Domain reads / writes 引用合法 Component。
+- Domain writes 不在同一运行组合中冲突。
+- Plugin 节点存在且端口 schema 完整。
+
+### Orchestration Validation
+
+- 必填输入端口已连接。
+- 输出端口有合法去向。
+- Source / Sink 权限符合当前上下文。
+- 数据边不存在非法环。
+- 控制流循环只能通过受控 Loop 表达。
+- Branch / Switch / Loop 的条件端口类型合法。
+- Loop 必须声明集合输入、最大迭代次数或显式终止条件。
+- 输出写回不会越过 Entity / Domain / World 权限。
+- 错误策略完整。
+
+### World Validation
+
+- 依赖库可解析。
+- Entity 实例引用合法 EntityDef。
+- Component 实例满足 EntityDef 装配规则。
+- Component 值符合字段 schema。
+- Domain 实例参数合法。
+- Domain 调度依赖无环。
+- World 文件版本可迁移。
 
 ## Editor
 
-编辑器围绕 catalog 和 World 装配展开。第一阶段它不需要直接编辑算法图，而是消费 Rust 库导出的资产：
+编辑器直接读写 `.duan` 文件，并围绕四类编辑器展开：
 
-- Library Browser：展示 Rust catalog 中的 Component / Entity / Domain / Plugin Node。
-- World Editor：创建 Entity 实例、填写 Component 初值、启用 Domain、配置参数和输出。
-- Run Panel：执行 validate / run / step，展示快照、日志、事件和指标。
-- Catalog Inspector：查看字段、读写边界、参数 schema、文档注释和来源 Rust 类型。
+- Component Editor：字段、类型、默认值、单位、约束、显示信息。
+- Entity Editor：Component 装配、参数、tick 编排。
+- Domain Editor：reads / writes / after、参数、compute 编排。
+- World Editor：Entity 实例、Component 初值、Domain 启用、时间和输出。
 
 通用交互：
 
-- 左侧资产库：从 catalog 读取 Component / Entity / Domain。
-- 中间 World 编辑区：实体实例列表、空间/关系视图、Domain 启用列表。
-- 右侧属性面板：组件字段值、Domain 参数、输出配置。
-- 底部诊断区：校验错误、运行日志、事件、性能指标。
+- 左侧资产库：Component / Entity / Domain / Plugin Node。
+- 中间编辑区：结构表单、图编排画布或 World 装配视图。
+- 右侧属性面板：字段值、参数、端口 schema、错误策略。
+- 底部诊断区：校验错误、运行日志、事件和性能指标。
 
-编辑器只编辑 `*.world.toml` 和未来可能生成的 Rust 源码，不直接操作运行态 `World`。运行预览通过 Runner 创建独立运行实例。
-
-可视化逻辑编排是后续能力：它可以基于 catalog 和插件节点生成 Rust 代码或受控 IR，但不应把复杂边表作为用户手写格式。
+编辑器不直接操作运行态 `World`。运行预览通过 CLI / Runner 创建独立运行实例。
 
 ## CLI and FFI
 
-CLI 应作为最早可落地的非 UI 入口：
-
-```text
-duan validate
-duan run
-duan run worlds/demo.world.toml
-duan step worlds/demo.world.toml --steps 1
-duan inspect library base
-duan catalog export base --output runs/base.catalog.json
-```
-
 FFI / .NET 包装层只暴露稳定数据边界：
 
-- 加载 Rust 库 catalog。
-- 加载插件节点 catalog。
-- 验证 World 文件。
+- 加载 DUAN 工程。
+- 加载库和 World。
+- 验证 `.duan` 文件。
+- 编译 DUAN IR。
 - 构建运行实例。
 - step / run / pause / resume。
 - 获取快照、事件、日志和诊断。
 
-FFI 不直接暴露 Rust 泛型、`DomainContext`、`Snapshot` 内部结构或插件内部指针。
+FFI 不直接暴露 Rust 泛型、`DomainContext`、`Snapshot` 内部结构或 Plugin 内部指针。
+
+## Tooling
+
+DUAN DSL 必须配套工具，否则用户不可用：
+
+- `duan format`：稳定格式化 `.duan` 文件。
+- `duan validate`：命令行校验。
+- `duan inspect`：查看库、World、Plugin 节点和 IR 摘要。
+- 语法高亮：VS Code / 编辑器插件。
+- 诊断协议：文件、行列、对象路径、错误码、修复建议。
+- 版本迁移：`duan migrate` 将旧 schema 升级到新 schema。
+
+第一阶段至少需要 formatter、parser、validator、inspect 和 run。
 
 ## Phasing
 
 ### Foundation
 
-- 定义 Rust catalog 数据结构：`ComponentDef / EntityDef / DomainDef / NodeDef`。
-- 定义 derive / attribute / catalog macro。
-- 定义 `duan.toml` 和 `*.world.toml` schema。
-- 实现 catalog export 和只读 validator。
+- 定义 DUAN DSL 语法、AST、source span 和 formatter。
+- 定义 DUAN 类型系统和表达式子集。
+- 定义 Component / Entity / Domain / Plugin / World schema。
+- 实现 parser、syntax validator 和 `duan format`。
 
 ### Static Execution
 
-- 支持 Rust library crate 注册 Component / Entity / Domain。
-- 支持 Static backend 节点注册。
-- 支持 World TOML 构建运行态 `World`。
-- 提供 CLI validate / run。
+- 实现 AST 到 DUAN IR 的编译。
+- 实现 Entity tick 和 Domain compute 的解释执行。
+- 支持 Builtin / Rust Plugin backend 的最小节点调用。
+- 支持 `duan validate`、`duan run`、`duan step`。
 
 ### Visual Authoring
 
-- 建立基于 catalog 的 Library Browser 和 World Editor。
+- 建立 Component / Entity / Domain / World 编辑器。
 - 支持拖拽 Entity、挂载 Component、启用 Domain、属性面板和实时校验。
+- 支持 Entity / Domain 编排图编辑，并保存回 `.duan`。
 - 支持运行预览和快照查看。
-- 后续再支持图形化逻辑编辑，并以生成 Rust 或受控 IR 的方式接入。
 
 ### Plugin Expansion
 
 - 引入 DynamicLibrary backend。
 - 引入 ScriptRuntime backend。
 - 引入 RemoteService / ExternalProcess backend。
-- 增加插件性能指标、错误隔离和版本迁移。
+- 增加 Plugin 性能指标、错误隔离和版本迁移。
 
 ### Platform Integration
 
@@ -820,11 +631,13 @@ FFI 不直接暴露 Rust 泛型、`DomainContext`、`Snapshot` 内部结构或�
 ## Design Rules
 
 - 核心术语只保留 `World / Entity / Component / Domain` 等 DUAN 现有概念。
-- Library 和 Plugin 必须分开：库负责模型资产，插件负责执行节点。
+- `.duan` 文件是模型权威源，编辑器和 CLI 都围绕它工作。
+- CLI 必须能直接解析、校验和运行 `.duan` 文件，不能依赖生成 Rust。
+- Library 和 Plugin 必须分开：库负责模型资产，Plugin 负责算法执行节点。
+- Component 可以装配到 Entity。
+- Entity / Domain 的逻辑用受控编排表达，不写通用代码。
+- 复杂算法必须进入 Plugin。
 - Plugin 底层只按接入方式分类，业务分类由用户元数据决定。
-- 第一阶段借用 Rust 表达 Component / Entity / Domain 逻辑，不自研主 DSL。
-- World 配置只保存装配和参数，不保存算法逻辑。
-- 未来可视化编排可以生成 Rust 或受控 IR，但不能成为第二套模型真相源。
 - Event / Reaction 是运行机制，不是建库主资产。
 - 运行态 `World` 不承担编辑器半成品状态。
-- 所有外层装配和未来图执行都必须服从 DUAN 的 `Belief / Intent / Reality` 和 `World::step` 契约。
+- 所有编排执行必须服从 DUAN 的 `Belief / Intent / Reality` 和 `World::step` 契约。
