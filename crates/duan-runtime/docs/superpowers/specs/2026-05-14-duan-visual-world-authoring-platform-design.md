@@ -119,11 +119,44 @@ duan-platform/
 └── scripts/
 ```
 
-父仓库可以用 submodule、path dependency 或普通 workspace 管理源码开发，但对外设计不依赖单一 monorepo。真正的能力复用单位是 package id 和 package version。
+父仓库可以用 workspace 管理平台源码开发，但对外分发不依赖单一 monorepo，也不要求用户手写本地 path dependency。真正的能力复用单位是 Cargo crate version、DUAN package id 和 package item id。
+
+## Cargo Registry Distribution
+
+DUAN package 分发基于私有 Cargo registry。这个 registry 负责 Rust crate 分发、版本管理、依赖解析、官方 crates 镜像和自有 crate 上传；DUAN 不再另造一套包下载服务。
+
+分工：
+
+- Cargo registry：解决 crate 如何发布、下载、镜像、校验和解析依赖。
+- `duan-package.toml`：描述这个 crate 暴露哪些 DUAN package item。
+- `schemas/`：提供编辑器无需编译即可读取的组件、实体、域、事件和反应器 schema。
+- `package()` Rust 函数：在 generated runner 中注册真实运行能力。
+- `Cargo.lock`：锁定项目实际使用的 crate 版本和 checksum。
+
+包作者发布流程：
+
+```text
+write Rust crate
+generate schemas
+include duan-package.toml and schemas/ in crate package
+cargo publish --registry duan-private
+```
+
+编辑器安装包时：
+
+```text
+resolve crate from private Cargo registry
+download .crate package through Cargo or registry API
+unpack metadata view
+read duan-package.toml and schemas/
+render editor UI
+```
+
+构建 runner 时，generated `Cargo.toml` 默认使用 registry dependency。开发模式下才通过 `[patch]` 或 workspace path override 指向本地源码。
 
 ## Package Model
 
-Package 是 DUAN 能力复用的基本单位。开发期 package 是 Rust crate；安装给编辑器后，它还必须提供 schema 和 metadata。
+Package 是 DUAN 能力复用的基本单位。每个 package 首先是一个可发布到私有 Cargo registry 的 Rust crate；同时包含 `duan-package.toml`、`schemas/` 和 Rust 注册入口。
 
 一个 package 可以提供：
 
@@ -140,25 +173,39 @@ Package 是 DUAN 能力复用的基本单位。开发期 package 是 Rust crate�
 ```text
 duan-kinematics/
 ├── Cargo.toml
+├── duan-package.toml
 ├── src/
 │   ├── lib.rs
 │   └── components.rs
 ├── schemas/
 │   └── components.json
-├── package.toml
 ├── examples/
 └── README.md
 ```
 
-包声明示例：
+`Cargo.toml` 示例：
 
 ```toml
 [package]
+name = "duan-kinematics"
+version = "0.1.0"
+edition = "2024"
+include = ["src/**", "duan-package.toml", "schemas/**", "README.md"]
+
+[dependencies]
+duan = { version = "0.1", registry = "duan-private" }
+duan-package = { version = "0.1", registry = "duan-private" }
+```
+
+`duan-package.toml` 示例：
+
+```toml
+[duan.package]
 id = "duan.kinematics"
 version = "0.1.0"
 name = "DUAN Kinematics Components"
 
-[rust]
+[duan.rust]
 crate = "duan-kinematics"
 
 [provides.components]
@@ -424,6 +471,8 @@ my-simulation/
 └── .duan/
     └── build/
         └── runner/
+            ├── .cargo/
+            │   └── config.toml
             ├── Cargo.toml
             └── src/
                 └── main.rs
@@ -438,12 +487,20 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-duan = { path = "E:/duan/packages/duan-core" }
-duan-scenario = { path = "E:/duan/packages/duan-scenario" }
-duan-kinematics = { path = "E:/duan-packages/duan-kinematics" }
-examples-free-fall-components = { path = "E:/duan-packages/examples-free-fall-components" }
-examples-free-fall-domains = { path = "E:/duan-packages/examples-free-fall-domains" }
-examples-free-fall-entities = { path = "E:/duan-packages/examples-free-fall-entities" }
+duan = { version = "0.1", registry = "duan-private" }
+duan-package = { version = "0.1", registry = "duan-private" }
+duan-scenario = { version = "0.1", registry = "duan-private" }
+duan-kinematics = { version = "0.1.0", registry = "duan-private" }
+examples-free-fall-components = { version = "0.1.0", registry = "duan-private" }
+examples-free-fall-domains = { version = "0.1.0", registry = "duan-private" }
+examples-free-fall-entities = { version = "0.1.0", registry = "duan-private" }
+```
+
+生成的 `.cargo/config.toml`：
+
+```toml
+[registries.duan-private]
+index = "sparse+https://registry.example.com/api/v1/crates/"
 ```
 
 生成的 `main.rs`：
@@ -470,8 +527,9 @@ fn main() -> duan::Result<()> {
 
 - 只改组件初值、实体数量、domain 参数、运行参数和输出配置时，不重新构建。
 - 新增、删除或升级 package 时，重新生成 runner 并执行 `cargo build --release`。
-- runner 构建产物按 package lock、target triple、feature set 和 build profile 缓存。
-- 构建失败必须回到 package id、package version、crate path 和生成 runner 文件。
+- runner 构建产物按 `Cargo.lock`、target triple、feature set 和 build profile 缓存。
+- 构建失败必须回到 package id、crate name、crate version、registry 和生成 runner 文件。
+- 本地源码调试通过 generated runner 的 `[patch]` 或 workspace path override 实现，不作为 scenario 的默认分发方式。
 
 ## Performance Strategy
 
@@ -556,8 +614,8 @@ CLI 不解释业务逻辑，也不把 scenario 编译成 DUAN IR。真实算法�
 开发期使用源码包和生成 runner：
 
 ```text
-source packages
-  -> editor reads schema
+Cargo registry crates
+  -> editor reads duan-package.toml and schemas
   -> scenario editing
   -> generated runner
   -> cargo build --release
@@ -616,12 +674,26 @@ SDK Delivery 是开放开发能力，不是默认交付形态。
 
 ## Package Installation and Source Protection
 
-编辑器下载一个包就能用，分两种含义：
+编辑器下载一个包就能用，默认含义是从私有 Cargo registry 获取 crate，并读取 crate 内的 `duan-package.toml` 和 `schemas/`。这满足开发期和内部建模需求，但不等于客户交付时必须拿到源码。
 
-- 开发环境安装源码包：可生成 runner，可重新构建，适合内部和 SDK 用户。
-- 交付环境安装二进制能力：只能使用预编译 runner 或后续 binary package，适合保护源码。
+安装流程：
 
-第一阶段优先支持源码包安装和 runner 构建，确认 package/schema/scenario 抽象是否稳定。商业交付先走预编译 runner，不急于实现动态 ABI。
+```text
+query private Cargo registry
+download crate package
+read duan-package.toml
+read schemas/
+update scenario package references
+generate runner dependencies
+cargo build --release
+```
+
+源码保护分两层：
+
+- 内部开发和 SDK 用户：可以从私有 Cargo registry 拉源码 crate，并生成 runner。
+- 客户运行交付：默认接收预编译 runner、scenario、assets 和只读 schema，不需要访问源码 crate。
+
+第一阶段优先支持私有 Cargo registry + generated runner，确认 package/schema/scenario 抽象是否稳定。商业交付先走预编译 runner，不急于实现动态 ABI。
 
 后续如果必须支持客户侧安装闭源能力包，再设计 native binary package：
 
@@ -638,10 +710,11 @@ binary package = metadata + schema + signed native artifact
 ### Package Validation
 
 - package id 和 version 合法。
-- Rust crate 可解析。
+- Cargo crate 可从配置的 registry 解析。
+- `duan-package.toml` 中的 package id/version 与 Cargo crate version 一致。
 - schema 文件完整。
 - package item id 在依赖闭包内唯一。
-- package 声明的依赖版本与 runner 依赖解析一致。
+- package 声明的依赖版本与 Cargo dependency graph 一致。
 - Component 字段类型、默认值、单位、范围合法。
 - Component schema 与 `ScenarioComponent::decode` 能接受的字段一致。
 - Domain 声明的 reads / writes 与 Rust 注册信息一致。
@@ -666,8 +739,8 @@ binary package = metadata + schema + signed native artifact
 
 ### Runner Validation
 
-- package lock 与 generated `Cargo.toml` 一致。
-- package set、feature set、target triple 和 profile 可复现。
+- `Cargo.lock` 与 generated `Cargo.toml` 一致。
+- `Cargo.lock`、package set、feature set、target triple 和 profile 可复现。
 - 构建失败能定位到具体依赖。
 - 构建缓存不会复用错误 runner。
 
@@ -686,17 +759,26 @@ binary package = metadata + schema + signed native artifact
 
 - 定义 `duan-package` 注册 API。
 - 定义 package item id、依赖声明、版本解析和冲突检测规则。
+- 定义 crate 内 `duan-package.toml` 和 `schemas/` 的发布约定。
 - 定义 package metadata 和 schema 格式。
 - 定义 `ScenarioComponent`、component decode、entity factory、domain factory 和 reaction factory。
 - 定义 scenario manifest schema。
 - 为 `WorldBuilder` 增加 fallible build 路径，保留现有 `build()` 的手写 Rust 体验。
 - 支持 package inspect 和 scenario validate。
 
+### Cargo Registry Integration
+
+- 配置私有 Cargo registry。
+- 支持官方 crates 镜像和自有 DUAN crate 发布。
+- 支持从 `.crate` 包读取 `duan-package.toml` 和 `schemas/`。
+- 支持 generated runner 使用 registry dependencies。
+- 支持开发模式通过 `[patch]` 或 workspace path override 指向本地源码。
+
 ### Generated Runner
 
 - 实现 runner generator。
-- 根据 package 依赖生成 `Cargo.toml` 和 `main.rs`。
-- 实现 build cache 和 package lock。
+- 根据 package 依赖生成 `Cargo.toml`、`.cargo/config.toml` 和 `main.rs`。
+- 实现 build cache，并以 `Cargo.lock` 作为构建复现依据。
 - 支持 `duan runner generate`、`duan runner build`、`duan run`。
 
 ### Example Migration
@@ -709,6 +791,7 @@ binary package = metadata + schema + signed native artifact
 ### Editor Foundation
 
 - 支持安装 package。
+- 支持搜索私有 Cargo registry 中的 DUAN crate。
 - 支持读取 schema 并生成组件参数表单。
 - 支持场景实体实例编辑。
 - 支持显示 entity required / optional / extendable 组件边界。
@@ -733,10 +816,14 @@ binary package = metadata + schema + signed native artifact
 ## Design Rules
 
 - Rust package 是仿真逻辑权威源。
+- DUAN package 分发基于私有 Cargo registry，不另造默认包下载服务。
+- 每个 DUAN package 必须是包含 `duan-package.toml` 和 `schemas/` 的 Rust crate。
 - Scenario manifest 是场景装配权威源。
 - Editor 只编辑 schema 暴露的配置和场景，不编辑业务算法。
 - 最高性能路径必须是静态链接 Rust runner。
 - 只改 scenario 不重新构建；改 package set 才重新构建。
+- Generated runner 默认使用 registry dependencies；本地 path 只作为开发 override。
+- `Cargo.lock` 是 runner 依赖复现的权威锁文件。
 - 通用化优先通过基础 Component package 和通用 Domain package 完成。
 - Entity 通用化要谨慎，业务味强的实体留在业务包。
 - 实体包和域包若要共享组件，必须依赖同一个组件包，不能复制同名 Rust 类型。
