@@ -138,15 +138,13 @@ Package 是 DUAN 能力复用的基本单位。开发期 package 是 Rust crate�
 开发期包结构：
 
 ```text
-duan-basic-physics/
+duan-kinematics/
 ├── Cargo.toml
 ├── src/
 │   ├── lib.rs
-│   ├── components.rs
-│   └── domains.rs
+│   └── components.rs
 ├── schemas/
-│   ├── components.json
-│   └── domains.json
+│   └── components.json
 ├── package.toml
 ├── examples/
 └── README.md
@@ -156,31 +154,25 @@ duan-basic-physics/
 
 ```toml
 [package]
-id = "duan.basic_physics"
+id = "duan.kinematics"
 version = "0.1.0"
-name = "DUAN Basic Physics"
+name = "DUAN Kinematics Components"
 
 [rust]
-crate = "duan-basic-physics"
+crate = "duan-kinematics"
 
 [provides.components]
-"duan.kinematics.Position2" = "schemas/components/position2.json"
-"duan.kinematics.Velocity2" = "schemas/components/velocity2.json"
-
-[provides.domains]
-"duan.physics.GravityDomain" = "schemas/domains/gravity-domain.json"
+"duan.kinematics.position-2" = "schemas/components/position-2.json"
+"duan.kinematics.velocity-2" = "schemas/components/velocity-2.json"
 ```
 
 Rust 注册入口示例：
 
 ```rust
 pub fn package() -> duan_package::Package {
-    duan_package::Package::new("duan.basic_physics")
-        .component::<Position2>("duan.kinematics.Position2")
-        .component::<Velocity2>("duan.kinematics.Velocity2")
-        .domain("duan.physics.GravityDomain", |params| GravityDomain {
-            gravity: params.get_f64("gravity").unwrap_or(9.8),
-        })
+    duan_package::Package::new("duan.kinematics")
+        .component::<Position2>("duan.kinematics.position-2")
+        .component::<Velocity2>("duan.kinematics.velocity-2")
 }
 ```
 
@@ -188,19 +180,13 @@ pub fn package() -> duan_package::Package {
 
 ```rust
 pub fn package() -> duan_package::Package {
-    duan_package::Package::new("examples.free_fall")
+    duan_package::Package::new("examples.free-fall.entities")
         .depends_on("duan.kinematics", "0.1")
-        .component::<Collider>("examples.free_fall.Collider")
-        .entity::<Ball>("examples.free_fall.Ball")
-        .entity::<Ground>("examples.free_fall.Ground")
-        .domain("examples.free_fall.MotionDomain", |params| {
-            match params.get_str("factory") {
-                Some("earth") | None => Ok(MotionDomain::earth()),
-                Some(other) => Err(duan_package::Error::unknown_factory(other)),
-            }
-        })
+        .depends_on("examples.free-fall.components", "0.1")
+        .entity::<Ball>("examples.free-fall.entities.ball")
+        .entity::<Ground>("examples.free-fall.entities.ground")
         .reaction::<GroundCollisionEvent, LogCollision>(
-            "examples.free_fall.LogCollision",
+            "examples.free-fall.reactions.log-collision",
             |_| Ok(LogCollision),
         )
 }
@@ -215,7 +201,7 @@ pub trait ScenarioComponent: duan::Component + Sized {
 }
 ```
 
-包之间组合时，类型身份以 package item id 和 Rust 类型共同决定。两个包不能各自声明一个同名 `duan.kinematics.Position2`；实体包和域包必须依赖同一个组件包，才能在生成 runner 后操作同一个 Rust 类型。
+包之间组合时，类型身份以 package item id 和 Rust 类型共同决定。Package item id 使用小写点分段和 kebab 名称，例如 `duan.kinematics.position-2`、`examples.naval-combat.entities.ship`，不直接暴露 Rust 类型名。两个包不能各自声明一个同名 `duan.kinematics.position-2`；实体包和域包必须依赖同一个组件包，才能在生成 runner 后操作同一个 Rust 类型。
 
 ## Reusable Components and Domains
 
@@ -223,23 +209,23 @@ pub trait ScenarioComponent: duan::Component + Sized {
 
 基础组件应该沉到稳定包：
 
-- `duan.kinematics.Position2`
-- `duan.kinematics.Position3`
-- `duan.kinematics.Velocity2`
-- `duan.kinematics.Velocity3`
-- `duan.physics.Mass`
-- `duan.physics.Collider2`
-- `duan.combat.Health`
-- `duan.identity.Faction`
+- `duan.kinematics.position-2`
+- `duan.kinematics.position-3`
+- `duan.kinematics.velocity-2`
+- `duan.kinematics.velocity-3`
+- `duan.physics.mass`
+- `duan.physics.collider-2`
+- `duan.combat.health`
+- `duan.identity.faction`
 
 通用 Domain 依赖这些标准组件：
 
-- `duan.physics.GravityDomain` 读写 `Position2 / Velocity2`。
-- `duan.physics.KinematicsDomain` 只做位置积分。
-- `duan.combat.DamageDomain` 处理通用伤害结算。
-- `duan.timing.CooldownDomain` 处理通用冷却计时。
+- `duan.physics.gravity` 读写 `duan.kinematics.position-2 / duan.kinematics.velocity-2`。
+- `duan.physics.kinematics-2` 只做二维位置积分。
+- `duan.combat.damage` 处理通用伤害结算。
+- `duan.timing.cooldown` 处理通用冷却计时。
 
-实体的复用通常弱于组件和域。`RigidBody2D`、`SensorPlatform` 可以通用，`Ball`、`Ship`、`Missile` 往往属于示例包或业务包。
+实体的复用通常弱于组件和域。`rigid-body-2`、`sensor-platform` 可以通用，`ball`、`ship`、`missile` 往往属于示例包或业务包。
 
 ## Scenario Manifest
 
@@ -250,31 +236,35 @@ Scenario manifest 只描述装配，不描述算法。推荐使用现成结构�
 ```yaml
 scenario:
   id: free_fall_demo
-  package: free_fall
+  package: examples.free-fall
 
 packages:
-  - id: duan.basic_physics
+  - id: duan.kinematics
     version: 0.1.0
-  - id: examples.free_fall
+  - id: examples.free-fall.components
+    version: 0.1.0
+  - id: examples.free-fall.domains
+    version: 0.1.0
+  - id: examples.free-fall.entities
     version: 0.1.0
 
 domains:
-  - type: examples.free_fall.MotionDomain
+  - type: examples.free-fall.domains.motion
     factory: earth
 
 entities:
   - id: ground
-    type: examples.free_fall.Ground
+    type: examples.free-fall.entities.ground
     components:
-      duan.kinematics.Position2: { x: 0.0, y: 0.0 }
-      examples.free_fall.StaticBody: {}
-      examples.free_fall.Collider: { restitution: 0.8 }
+      duan.kinematics.position-2: { x: 0.0, y: 0.0 }
+      examples.free-fall.components.static-body: {}
+      examples.free-fall.components.collider: { restitution: 0.8 }
 
   - id: ball
-    type: examples.free_fall.Ball
+    type: examples.free-fall.entities.ball
     components:
-      duan.kinematics.Position2: { x: 0.0, y: 10.0 }
-      duan.kinematics.Velocity2: { vx: 0.0, vy: 0.0 }
+      duan.kinematics.position-2: { x: 0.0, y: 10.0 }
+      duan.kinematics.velocity-2: { vx: 0.0, vy: 0.0 }
 
 run:
   delta_time: 0.01
@@ -291,49 +281,55 @@ outputs:
 ```yaml
 scenario:
   id: naval_combat_demo
-  package: examples.naval_combat
+  package: examples.naval-combat
 
 packages:
   - id: duan.kinematics
     version: 0.1.0
-  - id: examples.naval_combat
+  - id: examples.naval-combat.components
+    version: 0.1.0
+  - id: examples.naval-combat.domains
+    version: 0.1.0
+  - id: examples.naval-combat.entities
+    version: 0.1.0
+  - id: examples.naval-combat.reactions
     version: 0.1.0
 
 domains:
-  - type: examples.naval_combat.MotionDomain
-  - type: examples.naval_combat.CombatDomain
-  - type: examples.naval_combat.CollisionDomain
+  - type: examples.naval-combat.domains.motion
+  - type: examples.naval-combat.domains.combat
+  - type: examples.naval-combat.domains.collision
 
 reactions:
-  - type: examples.naval_combat.OnFire
-  - type: examples.naval_combat.OnHit
-  - type: examples.naval_combat.OnMissileExpired
-  - type: examples.naval_combat.OnShipDestroyed
+  - type: examples.naval-combat.reactions.on-fire
+  - type: examples.naval-combat.reactions.on-hit
+  - type: examples.naval-combat.reactions.on-missile-expired
+  - type: examples.naval-combat.reactions.on-ship-destroyed
 
 entities:
   - id: blue_01
-    type: examples.naval_combat.Ship
+    type: examples.naval-combat.entities.ship
     components:
-      examples.naval_combat.Faction: { team: 0 }
-      duan.kinematics.Position2: { x: 80.0, y: 120.0 }
-      duan.kinematics.Velocity2: { vx: 18.0, vy: 0.0 }
-      examples.naval_combat.Health: { current: 100.0, max: 100.0 }
-      examples.naval_combat.Radar: { range: 260.0 }
-      examples.naval_combat.Weapon:
+      examples.naval-combat.components.faction: { team: 0 }
+      duan.kinematics.position-2: { x: 80.0, y: 120.0 }
+      duan.kinematics.velocity-2: { vx: 18.0, vy: 0.0 }
+      examples.naval-combat.components.health: { current: 100.0, max: 100.0 }
+      examples.naval-combat.components.radar: { range: 260.0 }
+      examples.naval-combat.components.weapon:
         range: 180.0
         damage: 25.0
         missile_speed: 80.0
         fire_cooldown: 1.5
 
   - id: red_01
-    type: examples.naval_combat.Ship
+    type: examples.naval-combat.entities.ship
     components:
-      examples.naval_combat.Faction: { team: 1 }
-      duan.kinematics.Position2: { x: 720.0, y: 360.0 }
-      duan.kinematics.Velocity2: { vx: -16.0, vy: 0.0 }
-      examples.naval_combat.Health: { current: 100.0, max: 100.0 }
-      examples.naval_combat.Radar: { range: 260.0 }
-      examples.naval_combat.Weapon:
+      examples.naval-combat.components.faction: { team: 1 }
+      duan.kinematics.position-2: { x: 720.0, y: 360.0 }
+      duan.kinematics.velocity-2: { vx: -16.0, vy: 0.0 }
+      examples.naval-combat.components.health: { current: 100.0, max: 100.0 }
+      examples.naval-combat.components.radar: { range: 260.0 }
+      examples.naval-combat.components.weapon:
         range: 180.0
         damage: 25.0
         missile_speed: 80.0
@@ -391,7 +387,9 @@ Runner 侧示意：
 ```rust
 let registry = duan_package::Registry::new()
     .install(duan_kinematics::package())
-    .install(examples_free_fall::package());
+    .install(examples_free_fall_components::package())
+    .install(examples_free_fall_domains::package())
+    .install(examples_free_fall_entities::package());
 
 let mut builder = duan::World::builder();
 
@@ -442,8 +440,10 @@ edition = "2024"
 [dependencies]
 duan = { path = "E:/duan/packages/duan-core" }
 duan-scenario = { path = "E:/duan/packages/duan-scenario" }
-duan-basic-physics = { path = "E:/duan-packages/duan-basic-physics" }
-examples-free-fall = { path = "E:/duan-packages/examples-free-fall" }
+duan-kinematics = { path = "E:/duan-packages/duan-kinematics" }
+examples-free-fall-components = { path = "E:/duan-packages/examples-free-fall-components" }
+examples-free-fall-domains = { path = "E:/duan-packages/examples-free-fall-domains" }
+examples-free-fall-entities = { path = "E:/duan-packages/examples-free-fall-entities" }
 ```
 
 生成的 `main.rs`：
@@ -457,8 +457,10 @@ fn main() -> duan::Result<()> {
     let scenario = duan_scenario::load(&scenario_path)?;
 
     let registry = duan_package::Registry::new()
-        .install(duan_basic_physics::package())
-        .install(examples_free_fall::package());
+        .install(duan_kinematics::package())
+        .install(examples_free_fall_components::package())
+        .install(examples_free_fall_domains::package())
+        .install(examples_free_fall_entities::package());
 
     duan::Runner::new(registry).run(scenario)
 }
