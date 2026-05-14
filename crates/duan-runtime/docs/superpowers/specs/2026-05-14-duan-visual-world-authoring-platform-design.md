@@ -70,6 +70,31 @@ duan-core::World
 - Runner Binary：静态链接所有需要的 package，执行 scenario。
 - Editor：安装包、读取 schema、编辑 scenario、触发构建、运行和展示结果。
 
+## Core Boundary
+
+现有 `duan-core` 不需要推倒重构。它已经是 Rust-first、类型驱动、静态链接友好的运行时，应该继续保持热路径简单、泛型化和高性能。
+
+保持不动的核心能力：
+
+- `World::step` 的执行契约。
+- `Belief / Intent / Reality` 三元语义。
+- `Entity::tick`、`Domain::compute`、`Reaction::react` 的 Rust trait 逻辑入口。
+- `Domain::Writes / Reads / After` 的类型集合声明。
+- `WorldBuilder::domain / on / observe / apply` 的装配方式。
+- 存储、快照、调度、事件和 command commit 的现有运行时边界。
+
+需要补出的 package-facing 能力：
+
+- Package Registry：把 Rust 类型注册成可被 scenario 引用的 package item。
+- Component Schema：描述组件字段、默认值、单位、范围和编辑器 metadata。
+- Component Decode：把 scenario 中的结构化值解码成具体 Rust 组件。
+- Entity Factory：按 scenario 的 entity type 创建实体，并应用组件初值。
+- Domain Factory：按 scenario 参数创建具体 Domain 实例。
+- Reaction / Observer Factory：按 scenario 声明注册事件处理器。
+- Fallible Build：提供 `try_build()` 或等价路径，让 CLI / Editor 得到结构化构建错误，而不是只能接收 panic。
+
+这些能力应尽量放在 `duan-package`、`duan-scenario` 和 runner 装配层。`duan-core` 只暴露必要的小接口，不应变成字符串驱动 ECS，也不应把组件存储改成动态字段表。
+
 ## Repository Model
 
 DUAN 平台不以 DSL 编译器为中心，而以 Rust 包生态和生成运行器为中心。
@@ -151,13 +176,46 @@ Rust 注册入口示例：
 ```rust
 pub fn package() -> duan_package::Package {
     duan_package::Package::new("duan.basic_physics")
-        .component::<Position2>()
-        .component::<Velocity2>()
+        .component::<Position2>("duan.kinematics.Position2")
+        .component::<Velocity2>("duan.kinematics.Velocity2")
         .domain("duan.physics.GravityDomain", |params| GravityDomain {
             gravity: params.get_f64("gravity").unwrap_or(9.8),
         })
 }
 ```
+
+更完整的 package item 形态：
+
+```rust
+pub fn package() -> duan_package::Package {
+    duan_package::Package::new("examples.free_fall")
+        .depends_on("duan.kinematics", "0.1")
+        .component::<Collider>("examples.free_fall.Collider")
+        .entity::<Ball>("examples.free_fall.Ball")
+        .entity::<Ground>("examples.free_fall.Ground")
+        .domain("examples.free_fall.MotionDomain", |params| {
+            match params.get_str("factory") {
+                Some("earth") | None => Ok(MotionDomain::earth()),
+                Some(other) => Err(duan_package::Error::unknown_factory(other)),
+            }
+        })
+        .reaction::<GroundCollisionEvent, LogCollision>(
+            "examples.free_fall.LogCollision",
+            |_| Ok(LogCollision),
+        )
+}
+```
+
+组件 schema trait 不应污染 `Component` 热路径，可以作为可选派生能力：
+
+```rust
+pub trait ScenarioComponent: duan::Component + Sized {
+    fn schema() -> duan_package::ComponentSchema;
+    fn decode(value: &duan_scenario::Value) -> duan_package::Result<Self>;
+}
+```
+
+包之间组合时，类型身份以 package item id 和 Rust 类型共同决定。两个包不能各自声明一个同名 `duan.kinematics.Position2`；实体包和域包必须依赖同一个组件包，才能在生成 runner 后操作同一个 Rust 类型。
 
 ## Reusable Components and Domains
 
@@ -297,6 +355,62 @@ Manifest 不表达：
 - `Domain::compute` 如何裁定事实。
 - `Reaction::react` 如何 spawn / destroy。
 - 复杂搜索、规划、物理求解或外部模型调用。
+
+## Scenario Assembly
+
+生成 runner 后，scenario 装配发生在静态链接的 Rust 进程内。Registry 持有所有 package 注册项，scenario 只通过 item id 选择类型和参数。
+
+装配流程：
+
+```text
+load scenario
+resolve package items from registry
+create WorldBuilder
+install domains through DomainFactory
+install reactions and observers through HandlerFactory
+build World with try_build
+spawn entities through EntityFactory
+decode and apply component initial values
+run step loop
+```
+
+Entity factory 需要支持两类组件：
+
+- Entity 默认 bundle：来自 `Entity::bundle()`，适合实体固定需要的认知、意图或默认事实。
+- Scenario override bundle：来自 scenario 的组件初值，用于位置、速度、阵营、参数化装备等可编辑配置。
+
+推荐装配语义：
+
+- 先创建实体并应用 `Entity::bundle()`。
+- 再应用 scenario 中显式声明的组件值。
+- 如果 scenario 覆盖了默认 bundle 中已有组件，以 scenario 为准。
+- 如果 scenario 提供了实体不支持的组件，由 package schema 决定是允许扩展、警告还是报错。
+
+Runner 侧示意：
+
+```rust
+let registry = duan_package::Registry::new()
+    .install(duan_kinematics::package())
+    .install(examples_free_fall::package());
+
+let mut builder = duan::World::builder();
+
+for domain in scenario.domains() {
+    builder = registry.install_domain(builder, domain)?;
+}
+
+for reaction in scenario.reactions() {
+    builder = registry.install_reaction(builder, reaction)?;
+}
+
+let mut world = builder.try_build()?;
+
+for entity in scenario.entities() {
+    registry.spawn_entity(&mut world, entity)?;
+}
+```
+
+这里的动态性只存在于启动装配阶段。`World::step` 之后仍然运行静态链接的 Rust 逻辑，不走解释器、字符串查找或动态字段访问。
 
 ## Generated Runner
 
@@ -524,18 +638,24 @@ binary package = metadata + schema + signed native artifact
 - package id 和 version 合法。
 - Rust crate 可解析。
 - schema 文件完整。
+- package item id 在依赖闭包内唯一。
+- package 声明的依赖版本与 runner 依赖解析一致。
 - Component 字段类型、默认值、单位、范围合法。
+- Component schema 与 `ScenarioComponent::decode` 能接受的字段一致。
 - Domain 声明的 reads / writes 与 Rust 注册信息一致。
 - Entity 默认 bundle 与组件 schema 一致。
+- Entity schema 明确哪些组件是 required、optional 或 scenario-extendable。
 - Reaction / Observer 引用的 Event 存在。
 - editor metadata 不影响运行语义。
 
 ### Scenario Validation
 
 - 依赖 package 可解析。
+- scenario 引用的 package item id 无歧义。
 - Entity type 存在。
 - Component type 存在。
 - Entity 组件初值满足 schema。
+- Entity 组件覆盖规则明确，不隐式吞掉未知组件。
 - Domain type 存在。
 - Domain 参数满足 schema。
 - Reaction / Observer type 存在。
@@ -553,7 +673,8 @@ binary package = metadata + schema + signed native artifact
 
 - runner 能加载 scenario。
 - 注册表覆盖 scenario 引用的所有类型。
-- `World::builder` 装配成功。
+- `World::builder` 通过 fallible build 装配成功。
+- scenario entity factory 能正确应用默认 bundle 和 override bundle。
 - `World::step` 遵守现有执行契约。
 - 事件、日志、快照和指标按输出配置写入。
 
@@ -562,8 +683,11 @@ binary package = metadata + schema + signed native artifact
 ### Package and Scenario Foundation
 
 - 定义 `duan-package` 注册 API。
+- 定义 package item id、依赖声明、版本解析和冲突检测规则。
 - 定义 package metadata 和 schema 格式。
+- 定义 `ScenarioComponent`、component decode、entity factory、domain factory 和 reaction factory。
 - 定义 scenario manifest schema。
+- 为 `WorldBuilder` 增加 fallible build 路径，保留现有 `build()` 的手写 Rust 体验。
 - 支持 package inspect 和 scenario validate。
 
 ### Generated Runner
@@ -578,12 +702,14 @@ binary package = metadata + schema + signed native artifact
 - 把 `free_fall` 改造成 package + scenario 示例。
 - 把 `naval_combat` 改造成 package + scenario 示例。
 - 明确哪些组件可沉淀为基础 package，哪些实体和域保留在示例包。
+- 增加跨包组合示例：组件来自基础包，实体来自实体包，域来自物理包，scenario 合并运行。
 
 ### Editor Foundation
 
 - 支持安装 package。
 - 支持读取 schema 并生成组件参数表单。
 - 支持场景实体实例编辑。
+- 支持显示 entity required / optional / extendable 组件边界。
 - 支持 domain/reaction 装配。
 - 支持触发 runner 构建和运行。
 
@@ -611,6 +737,10 @@ binary package = metadata + schema + signed native artifact
 - 只改 scenario 不重新构建；改 package set 才重新构建。
 - 通用化优先通过基础 Component package 和通用 Domain package 完成。
 - Entity 通用化要谨慎，业务味强的实体留在业务包。
+- 实体包和域包若要共享组件，必须依赖同一个组件包，不能复制同名 Rust 类型。
+- Package-facing API 只能服务装配和 schema，不得把 `duan-core` 改成动态字段运行时。
+- Scenario 装配阶段可以动态查找 item id，`World::step` 热路径不得依赖字符串查找。
+- 构建和装配错误必须能返回结构化诊断，不能只靠 panic 暴露给 Editor。
 - 客户交付默认给预编译 runner，不要求交付源码。
 - Binary package 和动态 ABI 是后续扩展，不作为第一阶段主线。
 - 所有运行仍服从 DUAN 的 `Belief / Intent / Reality` 和 `World::step` 契约。
