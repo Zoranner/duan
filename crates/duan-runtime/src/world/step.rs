@@ -1,13 +1,15 @@
-//! 7 阶段仿真循环
+//! `World::step(delta_time)` 执行契约
 //!
 //! ```text
-//! Phase 1  clock.tick(delta_time)        时间推进
-//! Phase 2  冻结 Snapshot                 实体 tick（每实体调用 Entity::tick）
-//! Phase 3  冻结 Snapshot                 域计算（按调度顺序）
-//! Phase 4  timer -> command            定时器桥接
-//! Phase 5  事件分发                      按类型分发到 Reaction / Observer
-//! Phase 6  command commit              批量执行 spawn/destroy
-//! Phase 7  cleanup                      清理已销毁实体
+//! 1. 推进时钟，得到本帧 delta_time
+//! 2. 构建 S0，供实体阶段读取
+//! 3. 执行所有活跃实体 tick
+//! 4. 基于实体阶段结束后的稳定组件视图构建 S1
+//! 5. 按 After 拓扑顺序执行各域
+//! 6. 收集定时器到期结果并转化为生命周期命令
+//! 7. 分发事件：先 Reaction，后 Observer
+//! 8. 统一提交命令缓冲
+//! 9. 清理已销毁实体
 //! ```
 
 use crate::diagnostics::{FramePhase, LogLevel};
@@ -22,7 +24,7 @@ use super::World;
 
 /// 执行一步仿真
 pub(crate) fn run(world: &mut World, delta_time: f64) {
-    // Phase 1：时间推进
+    // 1. 推进时钟
     let frame_delta_time = world.clock.tick(delta_time);
     if frame_delta_time == 0.0 {
         return;
@@ -46,11 +48,11 @@ pub(crate) fn run(world: &mut World, delta_time: f64) {
         );
     }
 
-    // Phase 2：冻结快照 + Entity tick
+    // 2-3. 构建 S0，执行 Entity tick
     let s0 = Snapshot::from_frozen(Arc::clone(&world.stable_snapshot));
     do_entity_ticks(world, &s0, frame_delta_time);
 
-    // Phase 3：域计算
+    // 4-5. 构建 S1，执行 Domain compute
     let dirty = world.storage.dirty_visible_types().clone();
     let s1 = Snapshot::from_frozen(
         world
@@ -59,10 +61,10 @@ pub(crate) fn run(world: &mut World, delta_time: f64) {
     );
     do_domain_compute(world, &s1, frame_delta_time);
 
-    // 定时器检查（在域计算后、事件分发前）
+    // 6. 定时器到期结果转为生命周期命令
     world.handle_timer_events();
 
-    // Phase 4：事件分发
+    // 7. 事件分发
     let events = world.events.drain();
     if !events.is_empty() && world.logger().enabled(LogLevel::Debug) {
         let message = format!("dispatching {} event(s)", events.len());
@@ -77,10 +79,10 @@ pub(crate) fn run(world: &mut World, delta_time: f64) {
     }
     do_event_dispatch(world, events, frame_delta_time);
 
-    // Phase 6：命令提交
+    // 8. 统一提交命令缓冲
     world.commit_commands();
 
-    // Phase 7：生命周期管理
+    // 9. 清理已销毁实体
     world.cleanup_destroyed();
     world.refresh_stable_snapshot();
     world.in_step = false;
@@ -98,7 +100,7 @@ pub(crate) fn run(world: &mut World, delta_time: f64) {
     }
 }
 
-// ──── Phase 2：Entity tick ────────────────────────────────────────────────
+// ──── 动作点 3：Entity tick ───────────────────────────────────────────────
 
 fn do_entity_ticks(world: &mut World, snapshot: &Snapshot, delta_time: f64) {
     type TickEntry = (EntityId, fn(&mut EntityContext));
@@ -149,7 +151,7 @@ fn do_entity_ticks(world: &mut World, snapshot: &Snapshot, delta_time: f64) {
     }
 }
 
-// ──── Phase 3：Domain compute ─────────────────────────────────────────────
+// ──── 动作点 5：Domain compute ────────────────────────────────────────────
 
 fn do_domain_compute(world: &mut World, snapshot: &Snapshot, delta_time: f64) {
     let order = world.scheduler.execution_order.clone();
@@ -195,7 +197,7 @@ fn do_domain_compute(world: &mut World, snapshot: &Snapshot, delta_time: f64) {
     world.domains = domains;
 }
 
-// ──── Phase 4：事件分发 ───────────────────────────────────────────────────
+// ──── 动作点 7：事件分发 ──────────────────────────────────────────────────
 
 /// 将本帧事件按类型分发到反应器与观察器。
 ///

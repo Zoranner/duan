@@ -64,22 +64,23 @@ impl fmt::Display for LogLevel {
 
 // ──── FramePhase ──────────────────────────────────────────────────────────
 
-/// 仿真帧阶段
+/// 仿真帧日志阶段
 ///
-/// 标识日志记录发生在哪个仿真循环阶段，便于过滤和分析。
+/// 标识日志记录发生在哪个仿真帧区域，便于过滤和分析。
+/// 这是日志聚合枚举，不是一一对应执行契约中 9 个动作点的状态机。
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum FramePhase {
-    /// Phase 1：时间推进（`clock.tick`）
+    /// 帧开始与时间推进附近的日志（`clock.tick`）
     StepStart,
-    /// Phase 2：实体 tick
+    /// 实体 tick 区域日志
     EntityTick,
-    /// Phase 3：域计算
+    /// 域计算区域日志
     DomainCompute,
-    /// Phase 4a：定时器触发
+    /// 定时器到期结果转命令区域日志
     TimerDispatch,
-    /// Phase 5：事件分发
+    /// 事件分发区域日志
     EventDispatch,
-    /// Phase 6/7：command commit 与 cleanup
+    /// 帧结束区域日志；当前覆盖 command commit、cleanup 及收尾打点
     StepEnd,
     /// 构建期（`WorldBuilder::build`、`Scheduler::build`）
     Build,
