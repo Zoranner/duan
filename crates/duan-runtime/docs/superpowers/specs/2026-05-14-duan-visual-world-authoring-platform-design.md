@@ -368,6 +368,345 @@ PluginResult
 
 验证结果必须定位到编辑器对象：节点、端口、连线、字段、实体实例、域实例或 World 配置项。
 
+## DSL and Project Layout
+
+可视化编辑器需要 DSL，因为编辑器保存的不是运行态 `World`，而是可读、可校验、可迁移的 World 描述。DSL 的目标不是创造新运行模型，而是把 Library、Plugin、Graph 和 WorldFile 落成稳定文件格式。没有 UI 时，CLI 也能读取这些文件、完成验证、构建并运行 `World`。
+
+### Format Choice
+
+第一阶段建议使用 YAML 作为人工编辑格式，同时定义等价 JSON schema：
+
+- YAML 适合手写、审查和小型示例。
+- JSON schema 适合验证、编辑器表单生成和跨语言工具。
+- 运行器内部应先解析为强类型 IR，再构建 `World`，不要让运行逻辑直接依赖 YAML 结构。
+
+文件扩展名建议使用 `.duan.yaml`。如果后续需要二进制打包格式，可在 package 层生成 `.duanpkg`，但源文件仍保持文本化。
+
+### Project Structure
+
+一个可由 CLI 直接运行的 DUAN 工程建议采用以下结构：
+
+```text
+my-duan-project/
+├── duan.project.yaml
+├── libraries/
+│   └── base/
+│       ├── library.duan.yaml
+│       ├── components/
+│       │   ├── position.duan.yaml
+│       │   └── velocity.duan.yaml
+│       ├── entities/
+│       │   └── moving_object.duan.yaml
+│       └── domains/
+│           └── movement.duan.yaml
+├── plugins/
+│   └── math/
+│       └── plugin.duan.yaml
+├── worlds/
+│   └── demo.duan.yaml
+└── runs/
+    └── .gitkeep
+```
+
+目录职责：
+
+- `duan.project.yaml`：工程入口，声明库、插件、默认 World 和输出目录。
+- `libraries/`：模型资产库，只包含 Component / Entity / Domain 定义。
+- `plugins/`：算法插件声明，只描述接入方式、节点端口和执行入口。
+- `worlds/`：可运行 World 文件，保存实体实例、组件值、启用域和图装配。
+- `runs/`：运行输出目录，保存日志、快照、事件、指标和报告。
+
+### Project File
+
+`duan.project.yaml` 负责让 CLI 找到一切：
+
+```yaml
+schema: duan.project/v1
+id: demo_project
+name: Demo Project
+
+libraries:
+  - path: libraries/base/library.duan.yaml
+
+plugins:
+  - path: plugins/math/plugin.duan.yaml
+
+defaults:
+  world: worlds/demo.duan.yaml
+  output_dir: runs
+```
+
+CLI 默认从当前目录向上查找 `duan.project.yaml`。用户也可以显式传入 `--project <path>`。
+
+### Library Manifest
+
+库清单只描述模型资产入口：
+
+```yaml
+schema: duan.library/v1
+id: base
+version: 0.1.0
+name: Base Library
+
+components:
+  - components/position.duan.yaml
+  - components/velocity.duan.yaml
+
+entities:
+  - entities/moving_object.duan.yaml
+
+domains:
+  - domains/movement.duan.yaml
+```
+
+库可以依赖其他库，但依赖必须显式声明，不能通过文件扫描隐式引入。
+
+### Component DSL
+
+Component 文件描述字段、类型、语义种类和组件内部图：
+
+```yaml
+schema: duan.component/v1
+id: base.position
+name: Position
+kind: Reality
+
+fields:
+  x:
+    type: f64
+    default: 0.0
+    unit: m
+  y:
+    type: f64
+    default: 0.0
+    unit: m
+
+graph:
+  nodes: []
+  edges: []
+```
+
+`kind` 只能是 `Belief`、`Intent` 或 `Reality`。组件图只能读写本组件字段。
+
+### Entity DSL
+
+Entity 文件描述组件装配和实体行为图：
+
+```yaml
+schema: duan.entity/v1
+id: base.moving_object
+name: Moving Object
+
+components:
+  required:
+    - base.position
+    - base.velocity
+  optional: []
+
+params:
+  decision_interval:
+    type: f64
+    default: 1.0
+
+graph:
+  context: entity
+  nodes: []
+  edges: []
+```
+
+Entity 图输出只能写自身 `Belief / Intent`。如果图中尝试写 `Reality`，validator 必须报错。
+
+### Domain DSL
+
+Domain 文件描述事实裁定边界和域图：
+
+```yaml
+schema: duan.domain/v1
+id: base.movement
+name: Movement
+
+reads:
+  - base.position
+  - base.velocity
+
+writes:
+  - base.position
+
+after: []
+
+params:
+  max_step:
+    type: f64
+    default: 10.0
+
+graph:
+  context: domain
+  selection:
+    entities_with:
+      - base.position
+      - base.velocity
+  nodes:
+    - id: position
+      kind: source
+      source:
+        component: base.position
+    - id: velocity
+      kind: source
+      source:
+        component: base.velocity
+    - id: dt
+      kind: source
+      source:
+        runtime: delta_time
+    - id: integrate
+      kind: plugin_call
+      plugin: math.integrate_motion
+    - id: next_position
+      kind: sink
+      sink:
+        component: base.position
+  edges:
+    - from: position.value
+      to: integrate.position
+    - from: velocity.value
+      to: integrate.velocity
+    - from: dt.value
+      to: integrate.delta_time
+    - from: integrate.next_position
+      to: next_position.value
+```
+
+Domain 图的 `sink.component` 必须属于 `writes`。`source.component` 必须属于 `reads`，除非来源是 Runtime、Parameter 或 Constant。
+
+### Plugin DSL
+
+Plugin 文件描述算法节点和接入方式：
+
+```yaml
+schema: duan.plugin/v1
+id: math
+version: 0.1.0
+name: Math Nodes
+
+backend:
+  kind: static
+  entry: duan_plugins_math::register
+
+nodes:
+  - id: math.integrate_motion
+    name: Integrate Motion
+    mode: per_entity
+    inputs:
+      position:
+        type: record
+        fields:
+          x: f64
+          y: f64
+      velocity:
+        type: record
+        fields:
+          x: f64
+          y: f64
+      delta_time:
+        type: f64
+    outputs:
+      next_position:
+        type: record
+        fields:
+          x: f64
+          y: f64
+```
+
+插件 DSL 不声明业务分类。`metadata.category`、`tags`、`icon` 等可以存在，但只用于编辑器展示。
+
+### World DSL
+
+World 文件描述一次具体装配：
+
+```yaml
+schema: duan.world/v1
+id: demo_world
+name: Demo World
+
+libraries:
+  - base@0.1.0
+
+plugins:
+  - math@0.1.0
+
+time:
+  delta_time: 0.016
+  duration: 10.0
+
+entities:
+  - id: object_001
+    def: base.moving_object
+    components:
+      base.position:
+        x: 0.0
+        y: 0.0
+      base.velocity:
+        x: 1.0
+        y: 0.0
+
+domains:
+  - def: base.movement
+    enabled: true
+    params:
+      max_step: 10.0
+
+outputs:
+  snapshots:
+    every_steps: 1
+    path: runs/demo_world/snapshots.jsonl
+  events:
+    path: runs/demo_world/events.jsonl
+  logs:
+    path: runs/demo_world/run.log
+```
+
+World 文件不保存运行态 `Snapshot` 或 `CommandBuffer`。如果需要断点恢复，应另行定义 `duan.run-state/v1`。
+
+### CLI Minimum Flow
+
+第一阶段即使没有可视化编辑器，也应支持以下命令：
+
+```text
+duan project validate
+duan library inspect libraries/base/library.duan.yaml
+duan plugin inspect plugins/math/plugin.duan.yaml
+duan world validate worlds/demo.duan.yaml
+duan world run worlds/demo.duan.yaml
+duan world step worlds/demo.duan.yaml --steps 1
+```
+
+最小运行流程：
+
+```text
+read duan.project.yaml
+load library manifests
+load component/entity/domain files
+load plugin manifests
+load world file
+validate project/library/plugin/world/graph
+compile graph IR
+instantiate runtime World
+run or step
+write outputs under runs/
+```
+
+### File Format Rules
+
+- 每个文件必须有 `schema` 字段。
+- 所有可引用对象必须有全局稳定 `id`。
+- 跨文件引用必须使用全名，例如 `base.position`。
+- 版本依赖必须显式写入，不依赖目录扫描。
+- 图节点 `id` 只在当前图内唯一。
+- 图端口引用使用 `node.port`。
+- YAML 文件是源格式，编辑器不得保存只适合 UI 的隐式状态。
+- 编辑器布局可以保存，但必须放在 `editor` 命名空间下，不参与运行语义。
+- CLI 运行输出必须进入 `runs/`，不能污染库、插件和 World 源文件。
+
 ## Runner
 
 Runner 负责从可编辑 World 文件构建运行态 `World`：
