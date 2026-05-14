@@ -140,7 +140,7 @@ pub use entity::context::EntityContext;
 pub use entity::id::EntityId;
 pub use entity::{ComponentBundle, Entity, Lifecycle};
 pub use event::{Event, Observer, Reaction};
-pub use world::{World, WorldBuilder};
+pub use world::{World, WorldBuildError, WorldBuilder};
 
 // 高级场景
 pub use diagnostics::{LogLevel, LogSink, LoggerHandle};

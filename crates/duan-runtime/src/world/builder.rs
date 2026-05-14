@@ -12,7 +12,7 @@ use crate::event::{
     AnyObserver, AnyReaction, Event, EventBuffer, Observer, ObserverWrapper, Reaction,
     ReactionWrapper,
 };
-use crate::runtime::scheduler::{DomainInfo, Scheduler};
+use crate::runtime::scheduler::{DomainInfo, Scheduler, WorldBuildError};
 use crate::runtime::timers::{TimeClock, TimerManager};
 use crate::storage::{FrozenStorage, Storage};
 
@@ -152,11 +152,28 @@ impl WorldBuilder {
         f(self)
     }
 
+    /// 构建世界，失败时返回结构化错误。
+    ///
+    /// - 执行调度器静态分析（写入冲突、循环依赖检测）
+    pub fn try_build(self) -> Result<World, WorldBuildError> {
+        let infos = self.domain_infos();
+        let scheduler = Scheduler::try_build(&infos)?;
+
+        Ok(self.into_world(scheduler))
+    }
+
     /// 构建世界
     ///
     /// - 执行调度器静态分析（写入冲突、循环依赖检测）
     /// - 若存在问题立即 panic，使错误在配置阶段暴露而非运行时
     pub fn build(self) -> World {
+        let infos = self.domain_infos();
+        let scheduler = Scheduler::build(&infos);
+
+        self.into_world(scheduler)
+    }
+
+    fn domain_infos(&self) -> Vec<DomainInfo> {
         let infos: Vec<DomainInfo> = self
             .domains
             .iter()
@@ -167,8 +184,10 @@ impl WorldBuilder {
             })
             .collect();
 
-        let scheduler = Scheduler::build(&infos);
+        infos
+    }
 
+    fn into_world(self, scheduler: Scheduler) -> World {
         let clock = if self.paused {
             let mut c = TimeClock::paused();
             c.time_scale = self.time_scale;

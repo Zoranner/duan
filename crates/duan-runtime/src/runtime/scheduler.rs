@@ -4,8 +4,8 @@
 //!
 //! # 分析内容
 //!
-//! 1. **写入冲突检测**：两个域声明写入同一 Reality 类型 → `build()` 时 panic
-//! 2. **循环依赖检测**：`After` 形成环 → `build()` 时 panic
+//! 1. **写入冲突检测**：两个域声明写入同一 Reality 类型
+//! 2. **循环依赖检测**：`After` 形成环
 //! 3. **拓扑排序**：按 `After` 依赖关系生成执行顺序（Kahn 算法）
 //!
 //! # 执行计划
@@ -15,6 +15,7 @@
 
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 
 /// 域调度信息（框架内部使用）
 pub(crate) struct DomainInfo {
@@ -22,6 +23,50 @@ pub(crate) struct DomainInfo {
     pub writes: Vec<TypeId>,
     pub after: Vec<TypeId>,
 }
+
+/// 世界构建失败原因。
+///
+/// `WorldBuilder::try_build()` 返回此类型，供 Editor、CLI、generated runner 等宿主
+/// 匹配具体错误种类；`WorldBuilder::build()` 会继续把它转换成 panic，保留手写 Rust 的
+/// 快速失败体验。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorldBuildError {
+    /// 多个域声明写入同一个 Reality 类型。
+    WriteConflict {
+        component_type: TypeId,
+        writer_index: usize,
+        previous_writer_index: usize,
+    },
+    /// 已注册域的 `After` 依赖形成循环，无法完成拓扑排序。
+    DependencyCycle {
+        domain_count: usize,
+        sorted_count: usize,
+    },
+}
+
+impl fmt::Display for WorldBuildError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WriteConflict {
+                component_type,
+                writer_index,
+                previous_writer_index,
+            } => write!(
+                f,
+                "写入冲突：域 #{writer_index} 和域 #{previous_writer_index} 同时声明写入组件 {component_type:?}。每个 Reality 类型只能由唯一的域写入。"
+            ),
+            Self::DependencyCycle {
+                domain_count,
+                sorted_count,
+            } => write!(
+                f,
+                "域依赖存在循环：共 {domain_count} 个域，但只能排序 {sorted_count} 个。请检查 Domain::After 中是否存在环形依赖。"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for WorldBuildError {}
 
 /// 调度器
 ///
@@ -32,24 +77,20 @@ pub(crate) struct Scheduler {
 }
 
 impl Scheduler {
-    /// 构建调度器
+    /// 构建调度器，失败时返回结构化错误。
     ///
     /// - `infos`：各域的调度信息（顺序与 World.domains 一致）
-    ///
-    /// # Panics
-    ///
-    /// - 两个域声明写入同一 Reality 类型
-    /// - `After` 依赖形成循环
-    pub(crate) fn build(infos: &[DomainInfo]) -> Self {
+    pub(crate) fn try_build(infos: &[DomainInfo]) -> Result<Self, WorldBuildError> {
         // 1. 检测写入冲突
         let mut write_owners: HashMap<TypeId, usize> = HashMap::new();
         for (idx, info) in infos.iter().enumerate() {
             for &type_id in &info.writes {
                 if let Some(&prev_idx) = write_owners.get(&type_id) {
-                    panic!(
-                        "写入冲突：域 #{idx} 和域 #{prev_idx} 同时声明写入组件 {type_id:?}。\
-                         每个 Reality 类型只能由唯一的域写入。"
-                    );
+                    return Err(WorldBuildError::WriteConflict {
+                        component_type: type_id,
+                        writer_index: idx,
+                        previous_writer_index: prev_idx,
+                    });
                 }
                 write_owners.insert(type_id, idx);
             }
@@ -107,16 +148,25 @@ impl Scheduler {
         }
 
         if order.len() != n {
-            panic!(
-                "域依赖存在循环：共 {n} 个域，但只能排序 {} 个。\
-                 请检查 Domain::After 中是否存在环形依赖。",
-                order.len()
-            );
+            return Err(WorldBuildError::DependencyCycle {
+                domain_count: n,
+                sorted_count: order.len(),
+            });
         }
 
-        Self {
+        Ok(Self {
             execution_order: order,
-        }
+        })
+    }
+
+    /// 构建调度器。
+    ///
+    /// # Panics
+    ///
+    /// - 两个域声明写入同一 Reality 类型
+    /// - `After` 依赖形成循环
+    pub(crate) fn build(infos: &[DomainInfo]) -> Self {
+        Self::try_build(infos).unwrap_or_else(|err| panic!("{err}"))
     }
 }
 

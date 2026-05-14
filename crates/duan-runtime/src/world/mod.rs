@@ -5,6 +5,7 @@
 pub(crate) mod builder;
 pub(crate) mod step;
 
+pub use crate::runtime::scheduler::WorldBuildError;
 pub use builder::WorldBuilder;
 
 use std::any::TypeId;
