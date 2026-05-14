@@ -113,16 +113,20 @@ PluginPackage
 └── README.md
 ```
 
-底层只按接入方式区分 Plugin：
+底层只按接入方式区分 Plugin，不按“运动、决策、校验、转换、探测”等纵向业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
 
-- Builtin：内置节点。
-- Rust：Rust 实现的本地节点。
-- Dynamic Library：本地动态库接入。
-- Script Runtime：脚本运行时接入。
-- Remote Service：远程服务接入。
-- External Process：独立进程接入。
+### Plugin Backend Types
 
-底层不按“运动、决策、校验、转换、探测”等纵向业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
+插件接入方式固定为以下几类：
+
+- Builtin：DUAN runtime 内置节点，不需要外部文件。
+- NativeLibrary：本地动态库，按 target 提供 `.dll`、`.so` 或 `.dylib`。
+- Script：脚本运行时，脚本文件随插件包分发。
+- RemoteService：远程服务，插件文件只声明 endpoint、schema 和认证引用。
+- ExternalProcess：独立进程，按 target 提供可执行文件，通过标准协议通信。
+- Wasm：WebAssembly 模块，适合沙箱化、跨平台的小型算法节点。
+
+所有 backend 都必须暴露相同的节点端口契约。Entity / Domain 编排只依赖节点 id、输入、输出和参数，不依赖 backend 类型。
 
 ## Package Layout
 
@@ -147,9 +151,12 @@ my-simulation/
 │       ├── bin/
 │       │   ├── windows-x64/
 │       │   │   └── duan_plugin_base_math.dll
-│       │   └── linux-x64/
-│       │       └── libduan_plugin_base_math.so
+│       │   ├── linux-x64/
+│       │   │   └── libduan_plugin_base_math.so
+│       │   └── macos-arm64/
+│       │       └── libduan_plugin_base_math.dylib
 │       ├── scripts/
+│       ├── wasm/
 │       ├── resources/
 │       └── README.md
 ├── worlds/
@@ -371,9 +378,10 @@ domain "base.Movement" name="Movement" {
 
 ```duan
 plugin "base.math" version="0.1.0" name="Math Nodes" {
-  backend DynamicLibrary {
+  backend NativeLibrary {
     target "windows-x64" path="bin/windows-x64/duan_plugin_base_math.dll" entry="duan_plugin_register"
     target "linux-x64" path="bin/linux-x64/libduan_plugin_base_math.so" entry="duan_plugin_register"
+    target "macos-arm64" path="bin/macos-arm64/libduan_plugin_base_math.dylib" entry="duan_plugin_register"
   }
 
   node "base.integrate_motion" name="Integrate Motion" mode=PerEntity {
@@ -397,16 +405,17 @@ plugin "base.math" version="0.1.0" name="Math Nodes" {
 - Plugin 不定义业务纵向分类。
 - `metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
 - Plugin 节点只能通过输入输出端口交换数据。
-- Dynamic Library backend 必须按 target 声明二进制路径和入口函数。
+- NativeLibrary backend 必须按 target 声明二进制路径和入口函数。
 - Plugin 执行失败必须返回结构化错误，不能破坏 Runner。
 
 不同 backend 的文件放置：
 
-- Dynamic Library：放在 `plugins/<plugin-id>/bin/<target>/`。
-- Script Runtime：脚本放在 `plugins/<plugin-id>/scripts/`。
-- External Process：可执行文件放在 `plugins/<plugin-id>/bin/<target>/`。
-- Remote Service：只在 `plugin.duan` 声明 endpoint、schema 和认证引用，不把远程实现放入工程。
 - Builtin：只声明节点 id 和 schema，由 DUAN runtime 提供实现。
+- NativeLibrary：动态库放在 `plugins/<plugin-id>/bin/<target>/`。
+- Script：脚本放在 `plugins/<plugin-id>/scripts/`。
+- RemoteService：只在 `plugin.duan` 声明 endpoint、schema 和认证引用，不把远程实现放入工程。
+- ExternalProcess：可执行文件放在 `plugins/<plugin-id>/bin/<target>/`。
+- Wasm：`.wasm` 模块放在 `plugins/<plugin-id>/wasm/`。
 
 ### World File
 
@@ -608,9 +617,9 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 - `plugin.duan` schema 完整。
 - Plugin id、node id 在工程内唯一。
 - 输入输出端口类型可解析。
-- Dynamic Library backend 对当前 target 有可用 artifact。
-- Dynamic Library entry 符合 DUAN 插件 ABI。
-- Script / Process / Remote backend 的入口、权限和错误策略完整。
+- NativeLibrary backend 对当前 target 有可用 artifact。
+- NativeLibrary entry 符合 DUAN 插件 ABI。
+- Script / RemoteService / ExternalProcess / Wasm backend 的入口、权限和错误策略完整。
 
 ### Orchestration Validation
 
@@ -654,20 +663,6 @@ Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通�
 
 编辑器不直接操作运行态 `World`。运行预览通过 CLI / Runner 创建独立运行实例。
 
-## CLI and FFI
-
-FFI / .NET 包装层只暴露稳定数据边界：
-
-- 加载 DUAN 工程。
-- 加载库、插件和 World。
-- 验证 `.duan` 文件。
-- 编译 DUAN IR。
-- 构建运行实例。
-- step / run / pause / resume。
-- 获取快照、事件、日志和诊断。
-
-FFI 不直接暴露 Rust 泛型、`DomainContext`、`Snapshot` 内部结构或 Plugin 内部指针。
-
 ## Tooling
 
 DUAN DSL 必须配套工具，否则用户不可用：
@@ -695,13 +690,13 @@ DUAN DSL 必须配套工具，否则用户不可用：
 
 - 实现 AST 到 DUAN IR 的编译。
 - 实现 Entity tick 和 Domain compute 的解释执行。
-- 支持 Builtin / Rust Plugin backend 的最小节点调用。
+- 支持 Builtin 和 NativeLibrary backend 的最小节点调用。
 - 支持 `duan validate`、`duan run`、`duan step`。
 
 ### Plugin Packaging
 
 - 支持工程级 `plugins/` 包结构。
-- 支持 Dynamic Library backend 的 target artifact 解析。
+- 支持 NativeLibrary backend 的 target artifact 解析。
 - 定义 DUAN 插件 ABI 和 `duan_plugin_register` 入口。
 - 实现 `duan plugin check`。
 
@@ -714,14 +709,14 @@ DUAN DSL 必须配套工具，否则用户不可用：
 
 ### Plugin Expansion
 
-- 引入 ScriptRuntime backend。
+- 引入 Script backend。
 - 引入 RemoteService / ExternalProcess backend。
+- 引入 Wasm backend。
 - 增加 Plugin 性能指标、错误隔离和版本迁移。
 - 支持插件包安装、升级和目标平台过滤。
 
 ### Platform Integration
 
-- 提供 FFI / .NET 包装层。
 - 支持库、插件和 World 打包。
 - 支持 World 版本迁移。
 - 支持批量实验、回放、报告和外部系统集成。
