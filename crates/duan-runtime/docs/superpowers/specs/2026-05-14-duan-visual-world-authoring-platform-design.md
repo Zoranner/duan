@@ -2,762 +2,615 @@
 
 ## Position
 
-DUAN 平台的目标是在现有 `World / Entity / Component / Domain / Event / Reaction` 运行时概念上，增加可视化建模和命令行执行能力。编辑器最终保存的产物必须是 CLI 能直接解析、校验和运行的模型文件，而不是生成出来的一段代码。
+DUAN 平台的目标不是发明一门仿真 DSL，也不是把真实业务逻辑塞进可视化节点图，而是在现有 `World / Entity / Component / Domain / Event / Reaction` 运行时契约上，建立一套面向高性能仿真的包复用、场景装配、编辑器配置和交付机制。
 
 核心结论：
 
-- `.duan` 文件是 Component / Entity / Domain / Plugin / World 的权威源。
-- 编辑器直接读写 `.duan` 文件。
-- `duan-cli` 直接解析 `.duan` 文件，校验后编译为 DUAN IR 并运行。
-- Rust 是 DUAN runtime、CLI 和高性能插件的实现语言，不是可视化编辑的权威源。
-- Library 和 Plugin 分包管理：库负责模型资产，插件负责算法执行。
+- Rust package 是仿真能力的权威源，负责定义 Component、Entity、Domain、Event、Reaction 和真实运行逻辑。
+- Scenario manifest 是场景装配的权威源，负责描述使用哪些包、启用哪些域、创建哪些实体、组件初值、运行参数和输出配置。
+- Editor 不编辑业务逻辑，只编辑包暴露的 schema、实体实例、组件参数、场景布局、实验批次和观测视图。
+- CLI / Editor 可以按项目依赖生成专用 Rust runner，并通过 `cargo build --release` 得到静态链接的高性能运行器。
+- 客户交付默认使用预编译 runner + scenario + assets，不要求客户拿到源码或现场构建。
 
 ## Goals
 
-- 建立可复用的 Component / Entity / Domain 库。
-- Component / Entity / Domain 都能通过结构化 `.duan` 文件定义和可视化编辑。
-- Entity / Domain 的逻辑通过受控编排表达，支持输入、输出、条件、循环和插件调用。
-- Plugin 定义算法节点的端口、参数、接入方式和部署文件，不定义底层业务分类。
-- World 文件引用库资产和插件节点，配置实体实例、组件初值、启用 Domain、时间和输出。
-- CLI 在没有可视化编辑器、没有生成 Rust 的情况下也能直接 validate / run。
+- 支持 Component / Entity / Domain / Event / Reaction 通过 Rust package 复用。
+- 支持速度、位置、重力、碰撞、生命值、阵营、传感器等基础能力独立打包，并在多个场景复用。
+- 支持编辑器安装包后读取 schema 和 metadata，立即获得表单、校验、资产面板和场景装配能力。
+- 支持只改 scenario 参数时无需重新构建，直接复用已有 runner 运行。
+- 支持新增或升级包后自动生成 runner 项目并静态构建，以获得最好的运行性能。
+- 支持客户侧二进制交付，保护仿真逻辑源码。
 
 ## Non-Goals
 
-- 不把 Scenario、Agent、Task、Sensor、Physics 等上层术语写进核心模型。
-- 不把 Event / Reaction 做成库资产；事件仍由运行逻辑在需要的位置发出，Reaction 仍是运行机制。
-- 不把 DUAN DSL 做成通用编程语言；复杂算法必须进入 Plugin。
-- 不承诺第一阶段支持 Script、Builtin 或 Wasm backend。
-- 不允许 Plugin 直接读写运行态 `World`、`Snapshot`、`CommandBuffer` 等内部结构。
-- 不把编辑器的半成品状态塞进运行态 `World`。
+- 不设计 DUAN DSL，不实现通用表达式语言、解释器或可视化编程语言。
+- 不让 Scenario manifest 表达 `Entity::tick`、`Domain::compute`、`Reaction::react` 的内部算法。
+- 不把 Native DLL ABI 作为最高性能主线；动态库只作为后续可选扩展。
+- 不把 ExternalProcess 作为域或实体热路径执行方式。
+- 不要求客户交付包包含 Rust 源码；源码包属于开发期和 SDK 模式。
+- 不把编辑器的半成品状态写入运行态 `World`。
 
 ## Architecture
 
 ```text
-.duan source files
-  ├── libraries: Component / Entity / Domain
-  ├── plugins: Node schema + backend package
-  └── worlds: runtime assembly
+Rust simulation packages
+  ├── component schemas
+  ├── entity/domain/reaction factories
+  ├── editor metadata
+  └── Rust implementation
         |
         v
-duan-cli parse / validate
+Scenario manifest
+  ├── package dependencies
+  ├── domain/reaction installation
+  ├── entity instances
+  ├── component initial values
+  ├── run configuration
+  └── outputs / experiments
         |
         v
-DUAN IR
+Generated runner crate
         |
         v
-Runner
+cargo build --release
         |
         v
-runtime World
+Static runner binary
+        |
+        v
+duan-core::World
 ```
 
 分层职责：
 
-- DSL Source：用户和编辑器共同维护的权威源。
-- Parser / Validator：解析语法、引用、类型、权限、编排和插件端口。
-- DUAN IR：强类型内部表示，不作为用户手写格式。
-- Runner：从 IR 构建运行态 `World` 并执行 `World::step`。
-- Plugin Executor：按端口契约调用算法实现。
+- `duan-core`：保持当前高性能运行时，定义执行契约、调度、快照、事件和 `World::step`。
+- Package：用 Rust 定义可复用能力，并导出 schema、factory 和编辑器 metadata。
+- Scenario：声明一次仿真的装配和参数，不包含真实算法。
+- Runner Generator：根据项目依赖生成很薄的 Rust runner crate。
+- Runner Binary：静态链接所有需要的 package，执行 scenario。
+- Editor：安装包、读取 schema、编辑 scenario、触发构建、运行和展示结果。
 
-## Core Concepts
+## Repository Model
 
-### Runtime Core
+DUAN 平台不以 DSL 编译器为中心，而以 Rust 包生态和生成运行器为中心。
 
-`duan-core` 继续保持当前职责：
-
-- `World`：运行态仿真世界。
-- `Component`：数据。
-- `Entity`：对象模板和实体 tick 入口，用于表达自身 `Belief / Intent`。
-- `Domain`：事实裁定器，声明 reads / writes 并写入 `Reality`。
-- `Event / Reaction / Observer`：运行时事件与响应机制。
-- `Snapshot / Scheduler / CommandBuffer`：执行契约内部结构。
-
-平台外层不能绕过 DUAN 的执行契约直接改写运行态状态。
-
-### Library
-
-Library 是模型资产集合，只包含 DUAN 已有建模概念：
+建议父仓库结构：
 
 ```text
-Library
-├── ComponentDef
-├── EntityDef
-└── DomainDef
+duan-platform/
+├── README.md
+├── docs/
+├── packages/
+│   ├── duan-core/              # runtime crate
+│   ├── duan-package/           # package registry/schema/factory API
+│   ├── duan-scenario/          # manifest parser and validator
+│   ├── duan-runner-generator/  # generated runner project writer
+│   ├── duan-cli/               # build/run/inspect/package commands
+│   └── duan-editor/            # optional visual editor
+├── examples/
+│   ├── free-fall/
+│   └── naval-combat/
+├── fixtures/
+└── scripts/
 ```
 
-Library 回答“有什么可以建模”：
+父仓库可以用 submodule、path dependency 或普通 workspace 管理源码开发，但对外设计不依赖单一 monorepo。真正的能力复用单位是 package id 和 package version。
 
-- 有哪些组件定义。
-- 有哪些实体定义。
-- 有哪些域定义。
-- Entity 由哪些 Component 装配。
-- Domain 读写哪些 Component。
-- Entity / Domain 逻辑依赖哪些 Plugin 节点。
+## Package Model
 
-Library 可以声明 Plugin 依赖，也可以在 Entity / Domain 编排中引用 Plugin 节点，但 Library 不包含插件实现文件。Library 本身不是 Plugin。
+Package 是 DUAN 能力复用的基本单位。开发期 package 是 Rust crate；安装给编辑器后，它还必须提供 schema 和 metadata。
 
-### Plugin
+一个 package 可以提供：
 
-Plugin 是算法执行包，解决“输入 -> 计算 -> 输出”：
+- Component 类型。
+- Entity 类型和默认 bundle。
+- Domain 类型和参数 factory。
+- Event 类型。
+- Reaction / Observer 类型。
+- Editor metadata，例如字段显示名、单位、范围、分组、图标、默认值说明。
+- 示例 scenario 和文档。
+
+开发期包结构：
 
 ```text
-PluginPackage
-├── plugin.duan
-├── bin/
-├── resources/
+duan-basic-physics/
+├── Cargo.toml
+├── src/
+│   ├── lib.rs
+│   ├── components.rs
+│   └── domains.rs
+├── schemas/
+│   ├── components.json
+│   └── domains.json
+├── package.toml
+├── examples/
 └── README.md
 ```
 
-Plugin 只按接入方式分类，不按“运动、决策、校验、转换、探测”等业务语义分类。业务分类、标签、目录和图标都属于用户元数据，平台只存储并展示，不解释其语义。
+包声明示例：
 
-## Plugin Backends
+```toml
+[package]
+id = "duan.basic_physics"
+version = "0.1.0"
+name = "DUAN Basic Physics"
 
-### Current Backends
+[rust]
+crate = "duan-basic-physics"
 
-第一阶段只把当前设计上能落地的接入方式写成正式能力：
+[provides.components]
+"duan.kinematics.Position2" = "schemas/components/position2.json"
+"duan.kinematics.Velocity2" = "schemas/components/velocity2.json"
 
-- NativeLibrary：本地动态库，按 target 提供 `.dll`、`.so` 或 `.dylib`，通过固定 ABI 注册节点。
-- ExternalProcess：独立进程，按 target 提供可执行文件，通过标准输入输出、socket 或约定协议通信。
-- RemoteService：远程服务，插件文件只声明 endpoint、schema、超时、认证引用和错误策略。
+[provides.domains]
+"duan.physics.GravityDomain" = "schemas/domains/gravity-domain.json"
+```
 
-三类 backend 都必须暴露相同的节点端口契约。Entity / Domain 编排只依赖节点 id、输入、输出和参数，不依赖 backend 类型。
+Rust 注册入口示例：
 
-### Future Backends
+```rust
+pub fn package() -> duan_package::Package {
+    duan_package::Package::new("duan.basic_physics")
+        .component::<Position2>()
+        .component::<Velocity2>()
+        .domain("duan.physics.GravityDomain", |params| GravityDomain {
+            gravity: params.get_f64("gravity").unwrap_or(9.8),
+        })
+}
+```
 
-以下 backend 只作为未来扩展，不写入第一阶段承诺：
+## Reusable Components and Domains
 
-- Script：需要先选择脚本运行时，并设计沙箱、类型映射、错误模型和调用桥。
-- Builtin：需要先建立 DUAN runtime 内置节点注册表、NodeDef schema 和端口契约，不能把普通内部函数直接算作 Builtin plugin。
-- Wasm：WebAssembly 模块，适合沙箱化和跨平台算法节点，但需要 Wasm runtime、宿主 API、类型桥和调试方案。
+通用化发生在 Rust package 层，而不是 Scenario 或 DSL 层。
 
-## Package Layout
+基础组件应该沉到稳定包：
 
-普通 DUAN 工程建议采用以下结构：
+- `duan.kinematics.Position2`
+- `duan.kinematics.Position3`
+- `duan.kinematics.Velocity2`
+- `duan.kinematics.Velocity3`
+- `duan.physics.Mass`
+- `duan.physics.Collider2`
+- `duan.combat.Health`
+- `duan.identity.Faction`
+
+通用 Domain 依赖这些标准组件：
+
+- `duan.physics.GravityDomain` 读写 `Position2 / Velocity2`。
+- `duan.physics.KinematicsDomain` 只做位置积分。
+- `duan.combat.DamageDomain` 处理通用伤害结算。
+- `duan.timing.CooldownDomain` 处理通用冷却计时。
+
+实体的复用通常弱于组件和域。`RigidBody2D`、`SensorPlatform` 可以通用，`Ball`、`Ship`、`Missile` 往往属于示例包或业务包。
+
+## Scenario Manifest
+
+Scenario manifest 只描述装配，不描述算法。推荐使用现成结构化格式，例如 TOML、YAML、JSON5 或 RON。文件扩展名可以按产品需要决定，但它不是 DSL。
+
+自由落体示例：
+
+```yaml
+scenario:
+  id: free_fall_demo
+  package: free_fall
+
+packages:
+  - id: duan.basic_physics
+    version: 0.1.0
+  - id: examples.free_fall
+    version: 0.1.0
+
+domains:
+  - type: examples.free_fall.MotionDomain
+    factory: earth
+
+entities:
+  - id: ground
+    type: examples.free_fall.Ground
+    components:
+      duan.kinematics.Position2: { x: 0.0, y: 0.0 }
+      examples.free_fall.StaticBody: {}
+      examples.free_fall.Collider: { restitution: 0.8 }
+
+  - id: ball
+    type: examples.free_fall.Ball
+    components:
+      duan.kinematics.Position2: { x: 0.0, y: 10.0 }
+      duan.kinematics.Velocity2: { vx: 0.0, vy: 0.0 }
+
+run:
+  delta_time: 0.01
+  max_time: 20.0
+
+outputs:
+  frames: runs/free_fall/frames.jsonl
+  events: runs/free_fall/events.jsonl
+  metrics: runs/free_fall/metrics.json
+```
+
+舰队对抗示例：
+
+```yaml
+scenario:
+  id: naval_combat_demo
+  package: examples.naval_combat
+
+packages:
+  - id: duan.kinematics
+    version: 0.1.0
+  - id: examples.naval_combat
+    version: 0.1.0
+
+domains:
+  - type: examples.naval_combat.MotionDomain
+  - type: examples.naval_combat.CombatDomain
+  - type: examples.naval_combat.CollisionDomain
+
+reactions:
+  - type: examples.naval_combat.OnFire
+  - type: examples.naval_combat.OnHit
+  - type: examples.naval_combat.OnMissileExpired
+  - type: examples.naval_combat.OnShipDestroyed
+
+entities:
+  - id: blue_01
+    type: examples.naval_combat.Ship
+    components:
+      examples.naval_combat.Faction: { team: 0 }
+      duan.kinematics.Position2: { x: 80.0, y: 120.0 }
+      duan.kinematics.Velocity2: { vx: 18.0, vy: 0.0 }
+      examples.naval_combat.Health: { current: 100.0, max: 100.0 }
+      examples.naval_combat.Radar: { range: 260.0 }
+      examples.naval_combat.Weapon:
+        range: 180.0
+        damage: 25.0
+        missile_speed: 80.0
+        fire_cooldown: 1.5
+
+  - id: red_01
+    type: examples.naval_combat.Ship
+    components:
+      examples.naval_combat.Faction: { team: 1 }
+      duan.kinematics.Position2: { x: 720.0, y: 360.0 }
+      duan.kinematics.Velocity2: { vx: -16.0, vy: 0.0 }
+      examples.naval_combat.Health: { current: 100.0, max: 100.0 }
+      examples.naval_combat.Radar: { range: 260.0 }
+      examples.naval_combat.Weapon:
+        range: 180.0
+        damage: 25.0
+        missile_speed: 80.0
+        fire_cooldown: 1.5
+```
+
+Manifest 可以表达：
+
+- 包依赖和版本。
+- Domain / Reaction 安装顺序。
+- Entity 实例和组件初值。
+- Domain 参数。
+- 运行步长、最大时间、停止条件。
+- 输出路径、指标、实验批次。
+
+Manifest 不表达：
+
+- `Entity::tick` 如何决策。
+- `Domain::compute` 如何裁定事实。
+- `Reaction::react` 如何 spawn / destroy。
+- 复杂搜索、规划、物理求解或外部模型调用。
+
+## Generated Runner
+
+为了获得最高性能，DUAN 使用生成 runner 的方式把项目依赖静态链接成专用二进制。
+
+生成目录示例：
 
 ```text
 my-simulation/
-├── duan.toml
-├── libraries/
-│   └── base/
-│       ├── library.duan
-│       ├── components/
-│       │   ├── position.duan
-│       │   └── velocity.duan
-│       ├── entities/
-│       │   └── moving_object.duan
-│       └── domains/
-│           └── movement.duan
-├── plugins/
-│   └── base-math/
-│       ├── plugin.duan
-│       ├── bin/
-│       │   ├── windows-x64/
-│       │   │   └── duan_plugin_base_math.dll
-│       │   ├── linux-x64/
-│       │   │   └── libduan_plugin_base_math.so
-│       │   └── macos-arm64/
-│       │       └── libduan_plugin_base_math.dylib
-│       ├── resources/
-│       └── README.md
-├── worlds/
-│   └── demo.world.duan
+├── scenario.yaml
+├── assets/
 ├── runs/
-│   └── .gitkeep
-└── README.md
+└── .duan/
+    └── build/
+        └── runner/
+            ├── Cargo.toml
+            └── src/
+                └── main.rs
 ```
 
-目录职责：
-
-- `duan.toml`：工程入口，统一索引库、插件、默认 World 和输出目录。
-- `libraries/`：模型资产库，只放 Component / Entity / Domain。
-- `plugins/`：算法插件包，包含节点定义、动态库、外部进程、资源和部署说明。
-- `worlds/`：可运行 World 文件，保存实体实例、组件初值、启用 Domain、时间和输出。
-- `runs/`：CLI 运行输出，包括日志、快照、事件和指标。
-
-目录边界：
-
-- 不把动态库放进库目录。
-- 不把 Component / Entity / Domain 放进插件目录。
-- 库通过插件节点 id 引用算法，不关心插件来自 NativeLibrary、ExternalProcess 还是 RemoteService。
-
-## Project File
-
-`duan.toml` 只做工程入口，不表达模型逻辑：
+生成的 `Cargo.toml`：
 
 ```toml
-[project]
-id = "my-simulation"
-name = "My Simulation"
+[package]
+name = "duan-generated-runner"
+version = "0.0.0"
+edition = "2024"
 
-[libraries]
-base = "libraries/base/library.duan"
-
-[plugins]
-base_math = "plugins/base-math/plugin.duan"
-
-[defaults]
-world = "worlds/demo.world.duan"
-output_dir = "runs"
+[dependencies]
+duan = { path = "E:/duan/packages/duan-core" }
+duan-scenario = { path = "E:/duan/packages/duan-scenario" }
+duan-basic-physics = { path = "E:/duan-packages/duan-basic-physics" }
+examples-free-fall = { path = "E:/duan-packages/examples-free-fall" }
 ```
 
-CLI 默认从当前目录向上查找 `duan.toml`。用户也可以显式传入 `--project <path>`。
+生成的 `main.rs`：
 
-## DUAN DSL
+```rust
+fn main() -> duan::Result<()> {
+    let scenario_path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "scenario.yaml".to_string());
 
-DUAN DSL 是专用模型描述语言，不是通用编程语言。它由三部分组成：
+    let scenario = duan_scenario::load(&scenario_path)?;
+
+    let registry = duan_package::Registry::new()
+        .install(duan_basic_physics::package())
+        .install(examples_free_fall::package());
+
+    duan::Runner::new(registry).run(scenario)
+}
+```
+
+构建规则：
+
+- 只改组件初值、实体数量、domain 参数、运行参数和输出配置时，不重新构建。
+- 新增、删除或升级 package 时，重新生成 runner 并执行 `cargo build --release`。
+- runner 构建产物按 package lock、target triple、feature set 和 build profile 缓存。
+- 构建失败必须回到 package id、package version、crate path 和生成 runner 文件。
+
+## Performance Strategy
+
+性能优先级固定如下：
 
 ```text
-DUAN DSL
-├── 模型结构：Component / Entity / Domain / Plugin / World
-├── 受控编排：节点、端口、连线、条件、循环、写回
-└── 小表达式：常量、字段引用、比较、布尔组合、基础算术
+Static Rust runner
+  > Native dynamic package ABI
+  > Wasm
+  > External process
+  > Interpreted graph / DSL
 ```
 
-设计要求：
+主线采用 Static Rust runner：
 
-- 人可以阅读和少量手写。
-- 编辑器可以无损读写。
-- CLI 可以直接解析、校验和执行。
-- 格式化、高亮、诊断和自动补全可以按 DSL 自己的语法实现。
-- 复杂算法不写在 DSL 里，只通过 Plugin 节点调用。
+- 热路径是普通 Rust 调用。
+- 允许编译器内联、单态化和跨 crate 优化。
+- 可以继续使用 Criterion benchmark、profiling 和 release profile 调优。
+- 不引入 FFI 边界、解释器调度或跨进程通信。
 
-语法建议采用 KDL 风格的结构化文本，但文件扩展名固定为 `.duan`。这里的重点不是引入 KDL 作为产品术语，而是采用“节点 + 属性 + 子块”的清晰结构。
-
-## Source Files
-
-### Library File
-
-`library.duan` 描述库元数据、资产入口和插件依赖：
-
-```duan
-library "base" version="0.1.0" name="Base Library" {
-  components {
-    use "components/position.duan"
-    use "components/velocity.duan"
-  }
-
-  entities {
-    use "entities/moving_object.duan"
-  }
-
-  domains {
-    use "domains/movement.duan"
-  }
-
-  requires {
-    plugin "base.math" version="0.1.0"
-  }
-}
-```
-
-库文件不隐式扫描目录，所有入口显式声明，方便校验、迁移和打包。`requires` 只声明依赖，不把插件包纳入库目录。
-
-### Component File
-
-Component 文件定义字段、类型、默认值、单位、约束和显示信息：
-
-```duan
-component "base.Position" name="Position" kind=Reality {
-  field "x" type=f64 default=0.0 unit="m"
-  field "y" type=f64 default=0.0 unit="m"
-
-  validate {
-    check "finite_x" expr="is_finite(x)"
-    check "finite_y" expr="is_finite(y)"
-  }
-}
-```
-
-规则：
-
-- `kind` 只能是 `Belief`、`Intent` 或 `Reality`。
-- 字段类型必须来自 DUAN 类型系统。
-- Component 内部只允许字段级约束、小表达式和显示元数据。
-- Component 不能读取 World，不能跨 Entity 读取，不能裁定 `Reality`。
-
-### Entity File
-
-Entity 文件定义组件装配、参数和 tick 编排：
-
-```duan
-entity "base.MovingObject" name="Moving Object" {
-  components {
-    require "base.Position"
-    require "base.Velocity"
-    optional "base.Health"
-  }
-
-  params {
-    param "decision_interval" type=f64 default=1.0
-  }
-
-  tick {
-    source "health" component="base.Health"
-    branch "alive" when="health.value > 0.0" {
-      true {
-        call "choose" plugin="base.choose_action" {
-          input "position" from=component("base.Position")
-          input "velocity" from=component("base.Velocity")
-          output "intent" to=intent("base.MoveIntent")
-        }
-      }
-      false {
-        noop
-      }
-    }
-  }
-}
-```
-
-规则：
-
-- Entity 可以装配多个 Component。
-- Entity tick 可以读取自身 Component 和执行契约允许的 Snapshot 数据。
-- Entity tick 只能写自身 `Belief / Intent`。
-- Entity 不能直接写 `Reality`。
-- Entity 不能直接 spawn / destroy，除非通过 DUAN 运行时允许的命令路径表达。
-
-### Domain File
-
-Domain 文件定义事实裁定边界、参数、依赖和 compute 编排：
-
-```duan
-domain "base.Movement" name="Movement" {
-  reads {
-    component "base.Position"
-    component "base.Velocity"
-    intent "base.MoveIntent"
-  }
-
-  writes {
-    component "base.Position"
-  }
-
-  after {}
-
-  params {
-    param "max_step" type=f64 default=10.0
-  }
-
-  compute {
-    for_each "entity" with=["base.Position", "base.Velocity"] {
-      call "integrate" plugin="base.integrate_motion" {
-        input "position" from=component("base.Position")
-        input "velocity" from=component("base.Velocity")
-        input "dt" from=runtime("delta_time")
-        output "next_position" to=local("next")
-      }
-
-      branch "can_move" when="distance(component('base.Position'), local('next')) <= param('max_step')" {
-        true {
-          write component="base.Position" from=local("next")
-        }
-        false {
-          call "clamp" plugin="base.clamp_position" {
-            input "position" from=local("next")
-            output "position" to=component("base.Position")
-          }
-        }
-      }
-    }
-  }
-}
-```
-
-规则：
-
-- Domain 的输入必须来自 `reads` 或运行时上下文。
-- Domain 的写回必须落在 `writes` 中。
-- Domain 不能写其他 Domain 负责的 `Reality`。
-- Plugin 不能绕过 Domain 直接访问 World。
-- Domain 可以在逻辑中发出 Event，但 Event 不是库资产。
-
-### Plugin File
-
-`plugin.duan` 描述算法节点、端口、参数、接入方式和平台产物。
-
-NativeLibrary 示例：
-
-```duan
-plugin "base.math" version="0.1.0" name="Math Nodes" {
-  backend NativeLibrary {
-    target "windows-x64" path="bin/windows-x64/duan_plugin_base_math.dll" entry="duan_plugin_register"
-    target "linux-x64" path="bin/linux-x64/libduan_plugin_base_math.so" entry="duan_plugin_register"
-    target "macos-arm64" path="bin/macos-arm64/libduan_plugin_base_math.dylib" entry="duan_plugin_register"
-  }
-
-  node "base.integrate_motion" name="Integrate Motion" mode=PerEntity {
-    input "position" type=record("base.Position")
-    input "velocity" type=record("base.Velocity")
-    input "dt" type=f64
-    output "next_position" type=record("base.Position")
-  }
-}
-```
-
-ExternalProcess 示例：
-
-```duan
-plugin "base.optimizer" version="0.1.0" name="Optimizer Nodes" {
-  backend ExternalProcess {
-    target "windows-x64" path="bin/windows-x64/optimizer.exe" protocol="jsonl"
-    target "linux-x64" path="bin/linux-x64/optimizer" protocol="jsonl"
-  }
-
-  node "base.optimize_route" name="Optimize Route" mode=Batch {
-    input "requests" type=array(record("base.RouteRequest"))
-    output "routes" type=array(record("base.RouteResult"))
-  }
-}
-```
-
-RemoteService 示例：
-
-```duan
-plugin "base.remote_ai" version="0.1.0" name="Remote AI Nodes" {
-  backend RemoteService {
-    endpoint env="DUAN_REMOTE_AI_ENDPOINT"
-    timeout_ms 3000
-    auth env="DUAN_REMOTE_AI_TOKEN"
-  }
-
-  node "base.predict_action" name="Predict Action" mode=Single {
-    input "state" type=record("base.AgentState")
-    output "intent" type=record("base.MoveIntent")
-  }
-}
-```
-
-规则：
-
-- Plugin 包独立于 Library 包。
-- Plugin 不定义业务纵向分类。
-- `metadata` 可以包含 category、tags、icon、group，但底层不解释它们。
-- Plugin 节点只能通过输入输出端口交换数据。
-- NativeLibrary backend 必须按 target 声明二进制路径和入口函数。
-- ExternalProcess backend 必须声明可执行文件、通信协议、超时和错误策略。
-- RemoteService backend 必须声明 endpoint、schema、超时、认证引用和错误策略。
-- Plugin 执行失败必须返回结构化错误，不能破坏 Runner。
-
-### World File
-
-World 文件描述一次可运行装配：
-
-```duan
-world "demo" name="Demo World" {
-  use library="base"
-  use plugin="base.math"
-
-  time {
-    delta_time 0.016
-    duration 10.0
-  }
-
-  entity "object_001" def="base.MovingObject" {
-    component "base.Position" {
-      x 0.0
-      y 0.0
-    }
-
-    component "base.Velocity" {
-      x 1.0
-      y 0.0
-    }
-  }
-
-  domain "movement" def="base.Movement" {
-    param "max_step" 10.0
-  }
-
-  outputs {
-    snapshots "runs/demo/snapshots.jsonl"
-    events "runs/demo/events.jsonl"
-    logs "runs/demo/run.log"
-  }
-}
-```
-
-规则：
-
-- World 是运行态 `World` 的保存形态，不是新核心术语。
-- World 文件只保存装配、参数、时间和输出。
-- World 文件显式声明本次运行使用的库和插件，便于复现。
-- World 文件可以保存编辑器布局，但必须放在 `editor` 命名空间下，不参与运行语义。
-- World 文件不保存运行态 `Snapshot`、`EventBuffer`、`CommandBuffer`、调度缓存或 dirty 标记。
-
-## Orchestration
-
-Entity / Domain 的逻辑由受控编排表达。编排结构包含：
-
-- Source：从当前上下文读取数据。
-- PluginCall：调用 Plugin 节点。
-- Sink / Write：写回当前上下文允许的位置。
-- Constant / Parameter：常量和参数入口。
-- Branch：条件分支。
-- Switch：枚举、字符串或整数分支。
-- Loop：有边界的循环，例如 `for_each`、`while`、`repeat`。
-- Merge / Sequence / Group：合并分支、顺序组织和复合节点。
-
-控制规则：
-
-- 每个可执行逻辑块必须有确定入口。
-- 数据传递和执行顺序必须明确。
-- 条件表达式必须使用受控表达式语言。
-- 循环必须有可验证边界，例如集合输入、最大迭代次数或显式终止条件。
-- 同一输入下执行顺序必须可复现。
-- 写回位置不能越过 Entity / Domain 权限边界。
-
-这套编排既可以由人少量手写，也可以由编辑器以节点、端口和连线形式展示。编辑器保存时仍落回 `.duan` 文件，CLI 不依赖编辑器即可执行。
-
-## Expression Model
-
-DUAN DSL 内置小表达式，只服务于条件、简单计算、参数映射和字段校验。
-
-允许：
-
-- 字面量：bool、int、float、string。
-- 字段引用：`health.value`。
-- 上下文引用：`component('base.Position')`、`intent('base.MoveIntent')`、`param('max_step')`、`runtime('delta_time')`、`local('next')`。
-- 比较：`==`、`!=`、`<`、`<=`、`>`、`>=`。
-- 布尔组合：`and`、`or`、`not`。
-- 基础算术：`+`、`-`、`*`、`/`。
-- 少量内置纯函数：`is_finite`、`min`、`max`、`clamp`、`distance`。
-
-不允许：
-
-- 任意函数定义。
-- 文件、网络、系统调用。
-- 反射或动态类型访问。
-- 无限递归。
-- 直接访问运行态内部结构。
-
-表达式能力不够时，必须封装为 Plugin 节点。
-
-## CLI Flow
-
-CLI 是第一阶段最重要的非 UI 入口：
-
-```text
-duan validate
-duan validate worlds/demo.world.duan
-duan run
-duan run worlds/demo.world.duan
-duan step worlds/demo.world.duan --steps 1
-duan inspect library base
-duan inspect plugin base.math
-duan inspect world worlds/demo.world.duan
-duan format
-duan format worlds/demo.world.duan
-```
-
-最小运行流程：
-
-```text
-read duan.toml
-load library.duan
-load component/entity/domain files
-load plugin.duan and resolve backend artifact for current target
-load world.duan
-parse to AST
-validate references, types, permissions, orchestration, plugin ports
-compile to DUAN IR
-load plugin executors
-instantiate runtime World
-run step loop
-write outputs under runs/
-```
-
-CLI 不需要生成 Rust 才能运行。后续可以增加 `duan compile --target rust` 或 `duan package`，但它们是优化和发布能力，不是运行前提。
-
-## DUAN IR
-
-DUAN IR 是 CLI 和 Runner 的内部强类型表示，不作为用户手写格式。
-
-```text
-DUAN IR
-├── ComponentSchema
-├── EntitySchema
-├── DomainSchema
-├── PluginNodeSchema
-├── PluginBackendPlan
-├── WorldConfig
-├── LogicPlan
-└── RuntimePlan
-```
-
-职责：
-
-- 消除文本语法细节。
-- 解析所有引用。
-- 固化类型、端口和权限。
-- 将 Entity tick 和 Domain compute 编译为可解释执行计划。
-- 将 Plugin backend 编译为当前 target 的加载计划。
-- 为错误定位保留 source span，能回到文件、行列、节点和端口。
-
-IR 可以被解释执行，也可以在后续阶段作为代码生成、缓存和打包的基础。
-
-## Runner
-
-Runner 负责从 DUAN IR 构建运行态 `World`：
-
-```text
-load DUAN IR
-instantiate Component storage
-instantiate Entity definitions and tick plans
-instantiate Domain definitions and compute plans
-load Plugin executors
-build World
-step / run / pause / resume
-collect snapshots / events / logs / metrics
-```
-
-Runner 不应让 Plugin 直接访问运行态 `World`。Entity 编排只能通过 Entity 执行上下文读取自身数据并写 `Belief / Intent`。Domain 编排只能通过 Domain 执行上下文读取声明输入并写回授权 `Reality`。
-
-## Validation
-
-验证系统由 CLI、Editor、Runner 共用。
-
-### Syntax Validation
-
-- `.duan` 文件语法合法。
-- 关键节点、属性和子块完整。
-- 字符串、数字、枚举和表达式能解析。
-- 每个错误都有文件、行列和对象路径。
-
-### Library Validation
-
-- Component 字段类型、默认值、单位和约束合法。
-- Entity 必需 Component 存在。
-- Entity 可选 Component 引用合法。
-- Domain reads / writes 引用合法 Component。
-- Domain writes 不在同一运行组合中冲突。
-- 库声明的 Plugin 依赖可解析。
-- Entity / Domain 引用的 Plugin 节点存在且端口 schema 完整。
-
-### Plugin Validation
-
-- `plugin.duan` schema 完整。
-- Plugin id、node id 在工程内唯一。
-- 输入输出端口类型可解析。
-- 当前 backend 是第一阶段支持的类型，或被明确标记为 future/disabled。
-- NativeLibrary backend 对当前 target 有可用 artifact。
-- NativeLibrary entry 符合 DUAN 插件 ABI。
-- ExternalProcess backend 的入口、协议、权限和错误策略完整。
-- RemoteService backend 的 endpoint、schema、超时、认证引用和错误策略完整。
-
-### Orchestration Validation
-
-- 必填输入端口已连接。
-- 输出端口有合法去向。
-- Source / Sink 权限符合当前上下文。
-- 数据边不存在非法环。
-- 控制流循环只能通过受控 Loop 表达。
-- Branch / Switch / Loop 的条件端口类型合法。
-- Loop 必须声明集合输入、最大迭代次数或显式终止条件。
-- 输出写回不会越过 Entity / Domain / World 权限。
-- 错误策略完整。
-
-### World Validation
-
-- 依赖库和插件可解析。
-- Entity 实例引用合法 EntityDef。
-- Component 实例满足 EntityDef 装配规则。
-- Component 值符合字段 schema。
-- Domain 实例参数合法。
-- Domain 调度依赖无环。
-- World 文件版本可迁移。
-- 当前 target 能加载 World 所需 Plugin backend。
+Native dynamic package ABI 可以作为后续扩展，但不能替代最高性能主线。若未来支持动态包，也必须要求批量读写 API，避免逐字段跨 ABI 调用。
 
 ## Editor
 
-编辑器直接读写 `.duan` 文件，并围绕模型、插件和 World 编辑器展开：
+编辑器围绕 package schema 和 scenario manifest 工作。
 
-- Component Editor：字段、类型、默认值、单位、约束、显示信息。
-- Entity Editor：Component 装配、参数、tick 编排。
-- Domain Editor：reads / writes / after、参数、compute 编排。
-- Plugin Editor：节点端口、参数 schema、backend、target artifact、元数据。
-- World Editor：Entity 实例、Component 初值、Domain 启用、库和插件选择、时间和输出。
+编辑器职责：
 
-通用交互：
+- 安装和管理 package。
+- 读取 Component / Entity / Domain / Reaction schema。
+- 提供实体实例列表、场景画布、组件参数表单、domain 开关和 reaction 装配。
+- 显示 Domain 依赖链和 read/write 边界，但不编辑内部算法。
+- 触发 runner 生成、构建、运行和缓存复用。
+- 展示事件时间线、日志、快照、指标和批量实验结果。
 
-- 左侧资产库：Component / Entity / Domain / Plugin Node。
-- 中间编辑区：结构表单、图编排画布、插件配置或 World 装配视图。
-- 右侧属性面板：字段值、参数、端口 schema、错误策略。
-- 底部诊断区：校验错误、运行日志、事件和性能指标。
+编辑器不做：
 
-编辑器不直接操作运行态 `World`。运行预览通过 CLI / Runner 创建独立运行实例。
+- 不编辑 `Entity::tick`、`Domain::compute` 或 `Reaction::react` 的算法。
+- 不直接修改运行态 `World`。
+- 不保存运行态 `Snapshot`、`EventBuffer`、`CommandBuffer`、调度缓存或 dirty 标记。
+- 不把图节点当成业务逻辑的权威源。
 
-## Tooling
+## CLI
 
-DUAN DSL 必须配套工具，否则用户不可用：
+CLI 是编辑器之外的稳定入口。
 
-- `duan format`：稳定格式化 `.duan` 文件。
-- `duan validate`：命令行校验。
-- `duan inspect`：查看库、插件、World、节点和 IR 摘要。
-- `duan plugin check`：检查当前 target 的插件 artifact、backend 配置、ABI 或通信协议。
-- 语法高亮：VS Code / 编辑器插件。
-- 诊断协议：文件、行列、对象路径、错误码、修复建议。
-- 版本迁移：`duan migrate` 将旧 schema 升级到新 schema。
+命令建议：
 
-第一阶段至少需要 formatter、parser、validator、inspect、plugin check 和 run。
+```text
+duan package inspect <package>
+duan package install <package>
+duan scenario validate scenario.yaml
+duan runner generate scenario.yaml
+duan runner build scenario.yaml --release
+duan run scenario.yaml
+duan run scenario.yaml --runner target/release/duan-generated-runner
+duan deliver scenario.yaml --target windows-x64
+```
+
+运行流程：
+
+```text
+read scenario manifest
+resolve package dependencies
+load package schema and metadata
+validate entity/component/domain/reaction references
+if package set changed:
+  generate runner crate
+  cargo build --release
+execute runner with scenario path
+write outputs under runs/
+```
+
+CLI 不解释业务逻辑，也不把 scenario 编译成 DUAN IR。真实算法始终来自 Rust package。
+
+## Delivery Model
+
+开发期和交付期必须分开。
+
+### Development Mode
+
+开发期使用源码包和生成 runner：
+
+```text
+source packages
+  -> editor reads schema
+  -> scenario editing
+  -> generated runner
+  -> cargo build --release
+  -> run and benchmark
+```
+
+适用场景：
+
+- 内部建模。
+- 包开发。
+- 性能调优。
+- 自动化测试。
+- 需要增删包或改 Rust 逻辑。
+
+### Runtime Delivery
+
+客户交付默认使用预编译 runner：
+
+```text
+delivery/
+├── runner.exe
+├── scenario/
+│   ├── scenario.yaml
+│   └── assets/
+├── schemas/
+├── runs/
+├── license/
+└── README.md
+```
+
+客户可以修改：
+
+- 组件初值。
+- 实体实例数量和位置。
+- Domain 参数。
+- 运行时间、步长和输出配置。
+- 允许范围内的实验批次。
+
+客户不能修改：
+
+- Rust 逻辑源码。
+- 新增未打包进 runner 的 Entity / Domain / Reaction 类型。
+- 需要重新静态链接的 package set。
+
+### SDK Delivery
+
+如果客户需要开发自己的包，单独提供 SDK：
+
+- `duan-core` 和 `duan-package` crate。
+- 包模板。
+- schema 生成工具。
+- 示例 package。
+- benchmark 和验证指南。
+
+SDK Delivery 是开放开发能力，不是默认交付形态。
+
+## Package Installation and Source Protection
+
+编辑器下载一个包就能用，分两种含义：
+
+- 开发环境安装源码包：可生成 runner，可重新构建，适合内部和 SDK 用户。
+- 交付环境安装二进制能力：只能使用预编译 runner 或后续 binary package，适合保护源码。
+
+第一阶段优先支持源码包安装和 runner 构建，确认 package/schema/scenario 抽象是否稳定。商业交付先走预编译 runner，不急于实现动态 ABI。
+
+后续如果必须支持客户侧安装闭源能力包，再设计 native binary package：
+
+```text
+binary package = metadata + schema + signed native artifact
+```
+
+但该路线需要额外解决 ABI 稳定性、内存布局、panic 隔离、版本兼容、签名、卸载和批量访问性能，不进入第一阶段主线。
+
+## Validation
+
+验证分为 schema 验证、scenario 验证、runner 生成验证和运行验证。
+
+### Package Validation
+
+- package id 和 version 合法。
+- Rust crate 可解析。
+- schema 文件完整。
+- Component 字段类型、默认值、单位、范围合法。
+- Domain 声明的 reads / writes 与 Rust 注册信息一致。
+- Entity 默认 bundle 与组件 schema 一致。
+- Reaction / Observer 引用的 Event 存在。
+- editor metadata 不影响运行语义。
+
+### Scenario Validation
+
+- 依赖 package 可解析。
+- Entity type 存在。
+- Component type 存在。
+- Entity 组件初值满足 schema。
+- Domain type 存在。
+- Domain 参数满足 schema。
+- Reaction / Observer type 存在。
+- Domain read/write 冲突仍由 DUAN scheduler 最终裁定。
+- 输出路径、实验批次和停止条件合法。
+
+### Runner Validation
+
+- package lock 与 generated `Cargo.toml` 一致。
+- package set、feature set、target triple 和 profile 可复现。
+- 构建失败能定位到具体依赖。
+- 构建缓存不会复用错误 runner。
+
+### Runtime Validation
+
+- runner 能加载 scenario。
+- 注册表覆盖 scenario 引用的所有类型。
+- `World::builder` 装配成功。
+- `World::step` 遵守现有执行契约。
+- 事件、日志、快照和指标按输出配置写入。
 
 ## Phasing
 
-### Foundation
+### Package and Scenario Foundation
 
-- 定义 DUAN DSL 语法、AST、source span 和 formatter。
-- 定义 DUAN 类型系统和表达式子集。
-- 定义 Component / Entity / Domain / Plugin / World schema。
-- 实现 parser、syntax validator 和 `duan format`。
+- 定义 `duan-package` 注册 API。
+- 定义 package metadata 和 schema 格式。
+- 定义 scenario manifest schema。
+- 支持 package inspect 和 scenario validate。
 
-### Execution Core
+### Generated Runner
 
-- 实现 AST 到 DUAN IR 的编译。
-- 实现 Entity tick 和 Domain compute 的解释执行。
-- 支持 `duan validate`、`duan run`、`duan step`。
+- 实现 runner generator。
+- 根据 package 依赖生成 `Cargo.toml` 和 `main.rs`。
+- 实现 build cache 和 package lock。
+- 支持 `duan runner generate`、`duan runner build`、`duan run`。
 
-### Plugin Packaging
+### Example Migration
 
-- 支持工程级 `plugins/` 包结构。
-- 支持 NativeLibrary backend 的 target artifact 解析。
-- 定义 DUAN 插件 ABI 和 `duan_plugin_register` 入口。
-- 实现 `duan plugin check`。
+- 把 `free_fall` 改造成 package + scenario 示例。
+- 把 `naval_combat` 改造成 package + scenario 示例。
+- 明确哪些组件可沉淀为基础 package，哪些实体和域保留在示例包。
 
-### Plugin Integration
+### Editor Foundation
 
-- 支持 ExternalProcess backend。
-- 支持 RemoteService backend。
-- 增加 Plugin 性能指标、错误隔离和版本迁移。
+- 支持安装 package。
+- 支持读取 schema 并生成组件参数表单。
+- 支持场景实体实例编辑。
+- 支持 domain/reaction 装配。
+- 支持触发 runner 构建和运行。
 
-### Visual Authoring
+### Delivery
 
-- 建立 Component / Entity / Domain / Plugin / World 编辑器。
-- 支持拖拽 Entity、挂载 Component、启用 Domain、选择 Plugin、属性面板和实时校验。
-- 支持 Entity / Domain 编排图编辑，并保存回 `.duan`。
-- 支持运行预览和快照查看。
+- 支持 `duan deliver` 生成预编译 runner 交付目录。
+- 支持 schema 只读随包交付。
+- 支持 license、assets、scenario 和输出目录整理。
+- 明确客户可修改配置边界。
 
-### Future Extension
+### Future Binary Packages
 
-- 评估 Script backend。
-- 评估 Builtin backend。
-- 评估 Wasm backend。
-- 支持插件包安装、升级和目标平台过滤。
-- 支持库、插件和 World 打包。
-- 支持 World 版本迁移、批量实验、回放、报告和外部系统集成。
+- 评估 native binary package。
+- 设计稳定 ABI 和 host-owned context。
+- 设计批量组件访问 API。
+- 设计签名、版本兼容和崩溃隔离。
+- 仅在静态 runner 主线稳定后推进。
 
 ## Design Rules
 
-- 核心术语只保留 `World / Entity / Component / Domain` 等 DUAN 现有概念。
-- `.duan` 文件是模型权威源，编辑器和 CLI 都围绕它工作。
-- CLI 必须能直接解析、校验和运行 `.duan` 文件，不能依赖生成 Rust。
-- Library 和 Plugin 必须分开：库负责模型资产，Plugin 负责算法执行节点。
-- Plugin 包统一放在工程级 `plugins/`，动态库放在插件包的 `bin/<target>/` 下。
-- 当前正式 backend 只包括 NativeLibrary、ExternalProcess、RemoteService。
-- Script、Builtin、Wasm 只能作为未来扩展，不作为当前承诺。
-- Component 可以装配到 Entity。
-- Entity / Domain 的逻辑用受控编排表达，不写通用代码。
-- 复杂算法必须进入 Plugin。
-- Plugin 底层只按接入方式分类，业务分类由用户元数据决定。
-- Event / Reaction 是运行机制，不是建库主资产。
-- 运行态 `World` 不承担编辑器半成品状态。
-- 所有编排执行必须服从 DUAN 的 `Belief / Intent / Reality` 和 `World::step` 契约。
+- Rust package 是仿真逻辑权威源。
+- Scenario manifest 是场景装配权威源。
+- Editor 只编辑 schema 暴露的配置和场景，不编辑业务算法。
+- 最高性能路径必须是静态链接 Rust runner。
+- 只改 scenario 不重新构建；改 package set 才重新构建。
+- 通用化优先通过基础 Component package 和通用 Domain package 完成。
+- Entity 通用化要谨慎，业务味强的实体留在业务包。
+- 客户交付默认给预编译 runner，不要求交付源码。
+- Binary package 和动态 ABI 是后续扩展，不作为第一阶段主线。
+- 所有运行仍服从 DUAN 的 `Belief / Intent / Reality` 和 `World::step` 契约。
