@@ -73,6 +73,8 @@ fn runner_generate_writes_project_without_building_it() {
     ));
 
     let main_rs = fs::read_to_string(out_dir.join("src/main.rs")).expect("read main.rs");
+    assert!(main_rs.contains("let scenario = duan_scenario::load_from_path(&scenario_path)?;"));
+    assert!(main_rs.contains("let registry = duan_catalog::Registry::new()"));
     assert!(main_rs.contains("let report = duan_runner::Runner::new(registry).run(&scenario)?;"));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));

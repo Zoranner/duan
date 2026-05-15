@@ -3,11 +3,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use clap::{Args, Parser, Subcommand};
+use duan_build::{BuildPlan, BuildRegistry, GeneratedRunner};
 use duan_catalog::PackageMetadata;
-use duan_runner_generator::model::{
-    CrateDependency, PackageInstall, RegistryConfig, RunnerProject,
-};
-use duan_runner_generator::writer::write_runner_project;
 use duan_scenario::Manifest;
 
 use crate::error::{CliError, Result};
@@ -131,13 +128,12 @@ fn run_runner(command: RunnerCommand) -> Result<()> {
     match command {
         RunnerCommand::Generate(args) => {
             let manifest = load_scenario(&args.scenario)?;
-            let project = runner_project_from_manifest(
+            let plan = BuildPlan::from_manifest(
                 &manifest,
                 &args.scenario,
-                args.registry_name,
-                args.registry_index,
+                BuildRegistry::new(args.registry_name, args.registry_index),
             );
-            write_runner_project(&project, &args.out).map_err(|source| {
+            GeneratedRunner::write(&plan, &args.out).map_err(|source| {
                 CliError::GenerateRunner {
                     scenario: args.scenario,
                     output_dir: args.out.clone(),
@@ -304,67 +300,6 @@ fn load_scenario(path: &Path) -> Result<Manifest> {
         path: path.to_path_buf(),
         source,
     })
-}
-
-fn runner_project_from_manifest(
-    manifest: &Manifest,
-    scenario_path: &Path,
-    registry_name: String,
-    registry_index: String,
-) -> RunnerProject {
-    let mut dependencies = vec![
-        CrateDependency::registry("duan", env!("CARGO_PKG_VERSION"), &registry_name),
-        CrateDependency::registry("duan-catalog", env!("CARGO_PKG_VERSION"), &registry_name),
-        CrateDependency::registry("duan-scenario", env!("CARGO_PKG_VERSION"), &registry_name),
-    ];
-    let mut installs = Vec::new();
-
-    for package in &manifest.packages {
-        let crate_name = crate_name_from_package_id(&package.id);
-        dependencies.push(CrateDependency::registry(
-            crate_name.clone(),
-            package.version.clone(),
-            &registry_name,
-        ));
-        installs.push(PackageInstall::new(crate_name));
-    }
-
-    RunnerProject {
-        name: runner_name_from_scenario(&manifest.scenario.id),
-        version: env!("CARGO_PKG_VERSION").to_string(),
-        registry: RegistryConfig {
-            name: registry_name,
-            index: registry_index,
-        },
-        scenario_path: scenario_path.display().to_string(),
-        dependencies,
-        installs,
-    }
-}
-
-fn runner_name_from_scenario(id: &str) -> String {
-    format!("{}-runner", to_kebab(id))
-}
-
-fn crate_name_from_package_id(id: &str) -> String {
-    to_kebab(id)
-}
-
-fn to_kebab(value: &str) -> String {
-    let mut output = String::new();
-    let mut last_was_separator = false;
-
-    for ch in value.chars() {
-        if ch.is_ascii_alphanumeric() {
-            output.push(ch.to_ascii_lowercase());
-            last_was_separator = false;
-        } else if !last_was_separator && !output.is_empty() {
-            output.push('-');
-            last_was_separator = true;
-        }
-    }
-
-    output.trim_end_matches('-').to_string()
 }
 
 #[cfg(test)]

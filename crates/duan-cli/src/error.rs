@@ -22,7 +22,7 @@ pub enum CliError {
     GenerateRunner {
         scenario: PathBuf,
         output_dir: PathBuf,
-        source: duan_runner_generator::error::RunnerGeneratorError,
+        source: duan_build::BuildError,
     },
 
     #[error("failed to inspect package path `{}`: {source}", path.display())]
