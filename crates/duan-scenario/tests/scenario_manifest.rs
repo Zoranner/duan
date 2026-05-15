@@ -2,8 +2,10 @@ use duan_scenario::{load_yaml_str, Manifest, ManifestError, Value};
 
 #[test]
 fn loads_free_fall_example_manifest() {
-    let manifest = load_yaml_str(include_str!("../../../examples/scenarios/free-fall.duan"))
-        .expect("free-fall scenario should load");
+    let manifest = load_yaml_str(include_str!(
+        "../../../examples/scenarios/free-fall/scenario.duan"
+    ))
+    .expect("free-fall scenario should load");
 
     assert_eq!(manifest.scenario.id, "free_fall_demo");
     assert_eq!(manifest.packages.len(), 3);
@@ -17,7 +19,7 @@ fn loads_free_fall_example_manifest() {
         .expect("ball entity");
     let position = ball
         .components
-        .get("examples-free-fall-body/position-2")
+        .get("example-freefall-physics/position-2")
         .expect("position component");
     assert_eq!(
         position.get("y"),
@@ -28,7 +30,7 @@ fn loads_free_fall_example_manifest() {
 #[test]
 fn loads_naval_combat_example_manifest() {
     let manifest = load_yaml_str(include_str!(
-        "../../../examples/scenarios/naval-combat.duan"
+        "../../../examples/scenarios/naval-combat/scenario.duan"
     ))
     .expect("naval-combat scenario should load");
 
