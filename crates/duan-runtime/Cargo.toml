@@ -1,5 +1,5 @@
 [package]
-name = "duan"
+name = "duan-runtime"
 version = "0.1.0"
 edition = "2021"
 description = "DUAN 仿真体系核心框架"
@@ -11,6 +11,9 @@ exclude = [
     "/docs/_draft",
     "/docs/superpowers",
 ]
+
+[lib]
+name = "duan"
 
 [dependencies]
 log = { version = "0.4", optional = true }
