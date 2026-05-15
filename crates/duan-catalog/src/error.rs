@@ -47,6 +47,7 @@ pub enum PackageError {
     },
     DuplicatePackage(PackageId),
     DuplicateItem(ItemId),
+    DuplicateFactory(ItemId),
     MissingItem {
         location: String,
         item_id: ItemId,
@@ -60,6 +61,11 @@ pub enum PackageError {
         entity_id: String,
         entity_type: ItemId,
         component_id: ItemId,
+    },
+    MissingFactory {
+        location: String,
+        item_id: ItemId,
+        expected_kind: &'static str,
     },
 }
 
@@ -137,6 +143,7 @@ impl fmt::Display for PackageError {
             ),
             Self::DuplicatePackage(id) => write!(f, "duplicate package `{id}`"),
             Self::DuplicateItem(id) => write!(f, "duplicate package item `{id}`"),
+            Self::DuplicateFactory(id) => write!(f, "duplicate factory `{id}`"),
             Self::MissingItem { location, item_id } => {
                 write!(f, "missing package item `{item_id}` at {location}")
             }
@@ -155,6 +162,14 @@ impl fmt::Display for PackageError {
             } => write!(
                 f,
                 "entity `{entity_id}` of type `{entity_type}` does not support component override `{component_id}`"
+            ),
+            Self::MissingFactory {
+                location,
+                item_id,
+                expected_kind,
+            } => write!(
+                f,
+                "missing {expected_kind} factory `{item_id}` at {location}"
             ),
         }
     }

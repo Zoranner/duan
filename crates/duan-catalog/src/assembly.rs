@@ -1,10 +1,13 @@
 use duan_scenario::Manifest;
 
-use crate::{ItemId, PackageError, PackageItem, PackageItemKind, PackageResult, Registry};
+use crate::{
+    FactoryRegistry, ItemId, PackageError, PackageItem, PackageItemKind, PackageResult, Registry,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AssemblyPlan {
     steps: Vec<AssemblyStep>,
+    factory_bindings: Vec<AssemblyFactoryBinding>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +27,21 @@ pub enum AssemblyStep {
         entity_id: String,
         component_id: ItemId,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssemblyFactoryBinding {
+    pub location: String,
+    pub item_id: ItemId,
+    pub kind: AssemblyFactoryKind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssemblyFactoryKind {
+    Domain,
+    Entity,
+    Observer,
+    Reaction,
 }
 
 impl AssemblyPlan {
@@ -99,11 +117,79 @@ impl AssemblyPlan {
             }
         }
 
-        Ok(Self { steps })
+        Ok(Self {
+            steps,
+            factory_bindings: Vec::new(),
+        })
+    }
+
+    pub fn from_manifest_for_execution(
+        manifest: &Manifest,
+        registry: &Registry,
+        factories: &FactoryRegistry,
+    ) -> PackageResult<Self> {
+        let mut plan = Self::from_manifest(manifest, registry)?;
+
+        for (index, domain) in manifest.domains.iter().enumerate() {
+            let factory_id = configured_or_type_id(domain.factory.as_deref(), &domain.type_id)?;
+            let location = format!("domains[{index}].factory");
+            if factories.domain(&factory_id).is_none() {
+                return Err(PackageError::MissingFactory {
+                    location,
+                    item_id: factory_id,
+                    expected_kind: "domain",
+                });
+            }
+            plan.factory_bindings.push(AssemblyFactoryBinding {
+                location,
+                item_id: factory_id,
+                kind: AssemblyFactoryKind::Domain,
+            });
+        }
+
+        for (index, entity) in manifest.entities.iter().enumerate() {
+            let factory_id = ItemId::new(entity.type_id.clone())?;
+            let location = format!("entities[{index}].type");
+            if factories.entity(&factory_id).is_none() {
+                return Err(PackageError::MissingFactory {
+                    location,
+                    item_id: factory_id,
+                    expected_kind: "entity",
+                });
+            }
+            plan.factory_bindings.push(AssemblyFactoryBinding {
+                location,
+                item_id: factory_id,
+                kind: AssemblyFactoryKind::Entity,
+            });
+        }
+
+        for (index, reaction) in manifest.reactions.iter().enumerate() {
+            let factory_id = configured_or_type_id(reaction.factory.as_deref(), &reaction.type_id)?;
+            let location = format!("reactions[{index}].factory");
+            if factories.reaction(&factory_id).is_none() {
+                return Err(PackageError::MissingFactory {
+                    location,
+                    item_id: factory_id,
+                    expected_kind: "reaction",
+                });
+            }
+            plan.factory_bindings.push(AssemblyFactoryBinding {
+                location,
+                item_id: factory_id,
+                kind: AssemblyFactoryKind::Reaction,
+            });
+        }
+
+        Ok(plan)
     }
 
     pub fn steps(&self) -> &[AssemblyStep] {
         &self.steps
+    }
+
+    pub fn factory_bindings(&self) -> &[AssemblyFactoryBinding] {
+        &self.factory_bindings
     }
 }
 
@@ -127,4 +213,18 @@ fn expect_item(
     }
 
     Ok(item_id)
+}
+
+fn configured_or_type_id(configured: Option<&str>, type_id: &str) -> PackageResult<ItemId> {
+    let Some(configured) = configured else {
+        return ItemId::new(type_id.to_owned());
+    };
+    if configured.contains('/') {
+        return ItemId::new(configured.to_owned());
+    }
+
+    let Some((package_id, _local_name)) = type_id.split_once('/') else {
+        return ItemId::new(configured.to_owned());
+    };
+    ItemId::new(format!("{package_id}/{configured}"))
 }

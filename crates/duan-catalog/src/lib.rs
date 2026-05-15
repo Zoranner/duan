@@ -7,10 +7,11 @@ pub mod package;
 pub mod registry;
 pub mod schema;
 
-pub use assembly::{AssemblyPlan, AssemblyStep};
+pub use assembly::{AssemblyFactoryBinding, AssemblyFactoryKind, AssemblyPlan, AssemblyStep};
 pub use error::{PackageError, PackageResult};
 pub use factory::{
-    DomainFactory, EntityFactory, ObserverFactory, ReactionFactory, ScenarioComponent,
+    DomainFactory, EntityFactory, FactoryRegistry, ObserverFactory, ReactionFactory,
+    ScenarioComponent,
 };
 pub use id::{ItemId, PackageId, VersionReqText};
 pub use metadata::{PackageMetadata, ProvidesMetadata, PACKAGE_METADATA_FILE};
