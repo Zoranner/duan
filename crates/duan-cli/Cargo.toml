@@ -1,0 +1,21 @@
+[package]
+name = "duan-cli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/zoranner/duan-simulate"
+description = "Command line automation surface for the DUAN platform"
+
+[[bin]]
+name = "duan"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+duan-package = { path = "../duan-package" }
+duan-runner-generator = { path = "../duan-runner-generator" }
+duan-scenario = { path = "../duan-scenario" }
+thiserror = "1"
+
+[dev-dependencies]
+tempfile = "3"
