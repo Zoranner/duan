@@ -16,9 +16,28 @@ pub use id::{ItemId, PackageId, VersionReqText};
 pub use metadata::{PackageMetadata, ProvidesMetadata, PACKAGE_METADATA_FILE};
 pub use package::{
     ComponentDescriptor, EntityDescriptor, EventDescriptor, Package, PackageBuilder,
-    PackageDependency, PackageItem, PackageItemKind, RegistrationDescriptor,
+    PackageDependency, PackageItem, PackageItemKind, PackageItemRegistration,
+    RegistrationDescriptor,
 };
 pub use registry::Registry;
 pub use schema::{
     DisplayMetadata, FieldSchema, PrimitiveKind, PrimitiveValue, Range, Schema, Unit,
 };
+
+#[macro_export]
+macro_rules! submit_item {
+    ($item:path) => {
+        $crate::__inventory::submit! {
+            $crate::PackageItemRegistration::new(env!("CARGO_PKG_NAME"), $item)
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! collect_package {
+    () => {
+        $crate::Package::collect(env!("CARGO_PKG_NAME"))
+    };
+}
+
+pub use inventory as __inventory;

@@ -55,6 +55,12 @@ pub struct EventDescriptor {
     id: ItemId,
 }
 
+#[derive(Clone, Copy)]
+pub struct PackageItemRegistration {
+    package_id: &'static str,
+    item: fn() -> PackageItemKind,
+}
+
 #[derive(Clone, Debug)]
 pub struct PackageBuilder {
     id: PackageId,
@@ -88,6 +94,19 @@ impl Package {
     pub fn items(&self) -> &[PackageItem] {
         &self.items
     }
+
+    pub fn collect(package_id: &str) -> Self {
+        let package_id = PackageId::new(package_id).expect("valid package id");
+        let mut items: Vec<_> = inventory::iter::<PackageItemRegistration>
+            .into_iter()
+            .filter(|registration| registration.package_id == package_id.as_str())
+            .map(PackageItemRegistration::item)
+            .collect();
+
+        items.sort_by(|left, right| left.id().as_str().cmp(right.id().as_str()));
+
+        Package::builder(package_id).items(items).build()
+    }
 }
 
 impl PackageBuilder {
@@ -103,6 +122,16 @@ impl PackageBuilder {
 
     pub fn component(mut self, descriptor: ComponentDescriptor) -> Self {
         self.items.push(PackageItemKind::Component(descriptor));
+        self
+    }
+
+    pub fn item(mut self, item: PackageItemKind) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = PackageItemKind>) -> Self {
+        self.items.extend(items);
         self
     }
 
@@ -216,6 +245,30 @@ impl PackageItem {
 }
 
 impl PackageItemKind {
+    pub fn component(descriptor: ComponentDescriptor) -> Self {
+        Self::Component(descriptor)
+    }
+
+    pub fn entity(descriptor: EntityDescriptor) -> Self {
+        Self::Entity(descriptor)
+    }
+
+    pub fn domain(descriptor: impl Into<RegistrationDescriptor>) -> Self {
+        Self::Domain(descriptor.into())
+    }
+
+    pub fn event(descriptor: impl Into<EventDescriptor>) -> Self {
+        Self::Event(descriptor.into())
+    }
+
+    pub fn reaction(descriptor: impl Into<RegistrationDescriptor>) -> Self {
+        Self::Reaction(descriptor.into())
+    }
+
+    pub fn observer(descriptor: impl Into<RegistrationDescriptor>) -> Self {
+        Self::Observer(descriptor.into())
+    }
+
     pub fn id(&self) -> &ItemId {
         match self {
             Self::Component(descriptor) => descriptor.id(),
@@ -296,6 +349,20 @@ impl EventDescriptor {
     }
 }
 
+impl PackageItemRegistration {
+    pub const fn new(package_id: &'static str, item: fn() -> PackageItemKind) -> Self {
+        Self { package_id, item }
+    }
+
+    pub fn package_id(&self) -> &'static str {
+        self.package_id
+    }
+
+    pub fn item(&self) -> PackageItemKind {
+        (self.item)()
+    }
+}
+
 impl From<ItemId> for RegistrationDescriptor {
     fn from(id: ItemId) -> Self {
         Self::new(id)
@@ -307,3 +374,5 @@ impl From<ItemId> for EventDescriptor {
         Self::new(id)
     }
 }
+
+inventory::collect!(PackageItemRegistration);
