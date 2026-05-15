@@ -7,6 +7,6 @@ repository = "https://github.com/zoranner/duan-simulate"
 description = "Planned-only DUAN scenario runner and audit report"
 
 [dependencies]
-duan-package = { path = "../duan-package" }
+duan-catalog = { path = "../duan-catalog" }
 duan-scenario = { path = "../duan-scenario" }
 thiserror = "1"

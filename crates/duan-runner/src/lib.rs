@@ -4,7 +4,7 @@ mod error;
 
 pub use error::RunnerResult;
 
-use duan_package::{AssemblyPlan, Registry};
+use duan_catalog::{AssemblyPlan, Registry};
 use duan_scenario::{Manifest, RunOptions};
 
 #[derive(Clone, Debug)]

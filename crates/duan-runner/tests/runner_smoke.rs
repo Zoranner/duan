@@ -1,4 +1,4 @@
-use duan_package::{
+use duan_catalog::{
     ComponentDescriptor, EntityDescriptor, ItemId, Package, PackageError, PackageId, Registry,
     Schema,
 };
