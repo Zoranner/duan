@@ -1,6 +1,5 @@
 use std::io;
 use std::path::PathBuf;
-use std::process::ExitStatus;
 
 use thiserror::Error;
 
@@ -22,7 +21,7 @@ pub enum CliError {
     GenerateRunner {
         scenario: PathBuf,
         output_dir: PathBuf,
-        source: duan_build::BuildError,
+        source: Box<duan_build::BuildError>,
     },
 
     #[error("failed to inspect package path `{}`: {source}", path.display())]
@@ -31,32 +30,10 @@ pub enum CliError {
         source: Box<duan_catalog::PackageError>,
     },
 
-    #[error(
-        "runner directory `{}` does not contain runner manifest `{}`",
-        runner_dir.display(),
-        manifest_path.display()
-    )]
-    MissingRunnerManifest {
+    #[error("failed to build runner in directory `{}`: {source}", runner_dir.display())]
+    BuildRunner {
         runner_dir: PathBuf,
-        manifest_path: PathBuf,
-    },
-
-    #[error(
-        "failed to start cargo build for runner directory `{}`: {source}",
-        runner_dir.display()
-    )]
-    BuildRunnerStart {
-        runner_dir: PathBuf,
-        source: io::Error,
-    },
-
-    #[error(
-        "cargo build failed for runner directory `{}` with status {status}",
-        runner_dir.display()
-    )]
-    BuildRunnerFailed {
-        runner_dir: PathBuf,
-        status: ExitStatus,
+        source: Box<duan_build::BuildError>,
     },
 
     #[error(

@@ -1,9 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use clap::{Args, Parser, Subcommand};
-use duan_build::{BuildPlan, BuildRegistry, GeneratedRunner};
+use duan_build::{
+    BuildPlan, BuildProfile, BuildRegistry, BuildRunnerCommand, GeneratedRunner, RunnerBuildPlan,
+};
 use duan_catalog::PackageMetadata;
 use duan_scenario::Manifest;
 
@@ -137,7 +138,7 @@ fn run_runner(command: RunnerCommand) -> Result<()> {
                 CliError::GenerateRunner {
                     scenario: args.scenario,
                     output_dir: args.out.clone(),
-                    source,
+                    source: Box::new(source),
                 }
             })?;
             println!("generated: {}", args.out.display());
@@ -148,44 +149,21 @@ fn run_runner(command: RunnerCommand) -> Result<()> {
 }
 
 fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {
-    let manifest_path = runner_dir.join("Cargo.toml");
-    if !manifest_path.is_file() {
-        return Err(CliError::MissingRunnerManifest {
+    let profile = BuildProfile::from_release_flag(release);
+    let plan =
+        RunnerBuildPlan::new(runner_dir, profile).map_err(|source| CliError::BuildRunner {
             runner_dir: runner_dir.to_path_buf(),
-            manifest_path,
-        });
-    }
-
-    let args = runner_build_command_args(runner_dir, release);
-    let status = Command::new("cargo")
-        .args(&args)
-        .status()
-        .map_err(|source| CliError::BuildRunnerStart {
-            runner_dir: runner_dir.to_path_buf(),
-            source,
+            source: Box::new(source),
         })?;
-
-    if !status.success() {
-        return Err(CliError::BuildRunnerFailed {
+    BuildRunnerCommand::new(plan)
+        .run()
+        .map_err(|source| CliError::BuildRunner {
             runner_dir: runner_dir.to_path_buf(),
-            status,
-        });
-    }
+            source: Box::new(source),
+        })?;
 
     println!("built: {}", runner_dir.display());
     Ok(())
-}
-
-fn runner_build_command_args(runner_dir: &Path, release: bool) -> Vec<String> {
-    let mut args = vec![
-        "build".to_string(),
-        "--manifest-path".to_string(),
-        runner_dir.join("Cargo.toml").display().to_string(),
-    ];
-    if release {
-        args.push("--release".to_string());
-    }
-    args
 }
 
 fn run_deliver(args: DeliverArgs) -> Result<()> {
@@ -300,33 +278,4 @@ fn load_scenario(path: &Path) -> Result<Manifest> {
         path: path.to_path_buf(),
         source,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::runner_build_command_args;
-    use std::path::PathBuf;
-
-    #[test]
-    fn runner_build_command_args_include_manifest_and_release_flag() {
-        let runner_dir = PathBuf::from("runner-project");
-
-        assert_eq!(
-            runner_build_command_args(&runner_dir, false),
-            vec![
-                "build".to_string(),
-                "--manifest-path".to_string(),
-                runner_dir.join("Cargo.toml").display().to_string(),
-            ]
-        );
-        assert_eq!(
-            runner_build_command_args(&runner_dir, true),
-            vec![
-                "build".to_string(),
-                "--manifest-path".to_string(),
-                runner_dir.join("Cargo.toml").display().to_string(),
-                "--release".to_string(),
-            ]
-        );
-    }
 }

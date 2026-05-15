@@ -182,6 +182,7 @@ fn runner_build_requires_runner_manifest() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed to build runner in directory"));
     assert!(stderr.contains("runner directory"));
     assert!(stderr.contains(&runner_arg));
     assert!(stderr.contains("Cargo.toml"));
