@@ -1,7 +1,11 @@
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
-use duan_build::{BuildPlan, BuildRegistry, GeneratedRunner, PackageDependency};
+use duan_build::{
+    BuildError, BuildPlan, BuildProfile, BuildRegistry, GeneratedRunner, PackageDependency,
+    RunnerBuildPlan,
+};
 use duan_scenario::load_yaml_str;
 
 #[test]
@@ -62,6 +66,77 @@ fn generated_runner_writes_project_via_build_plan() {
         fs::read_to_string(generated.output_dir().join("src/main.rs")).expect("read main.rs");
     assert!(main_rs.contains("PathBuf::from(\"scenarios/tiny.duan\")"));
     assert!(main_rs.contains("let report = duan_runner::Runner::new(registry).run(&scenario)?;"));
+}
+
+#[test]
+fn runner_build_plan_requires_runner_manifest() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let runner_dir = tempdir.path().join("missing-runner");
+
+    let error =
+        RunnerBuildPlan::new(&runner_dir, BuildProfile::Debug).expect_err("missing manifest");
+
+    match error {
+        BuildError::MissingRunnerManifest {
+            runner_dir: error_runner_dir,
+            manifest_path,
+        } => {
+            assert_eq!(error_runner_dir, runner_dir);
+            assert_eq!(manifest_path, runner_dir.join("Cargo.toml"));
+        }
+        other => panic!("unexpected error: {other}"),
+    }
+}
+
+#[test]
+fn runner_build_plan_captures_debug_and_release_cargo_args() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let runner_dir = tempdir.path().join("runner");
+    fs::create_dir_all(&runner_dir).expect("create runner dir");
+    fs::write(runner_dir.join("Cargo.toml"), "[package]\n").expect("write manifest");
+
+    let debug_plan = RunnerBuildPlan::new(&runner_dir, BuildProfile::Debug).expect("debug plan");
+    let release_plan =
+        RunnerBuildPlan::new(&runner_dir, BuildProfile::Release).expect("release plan");
+
+    assert_eq!(debug_plan.runner_dir(), runner_dir.as_path());
+    assert_eq!(debug_plan.manifest_path(), runner_dir.join("Cargo.toml"));
+    assert_eq!(
+        debug_plan.cargo_args(),
+        vec![
+            OsString::from("build"),
+            OsString::from("--manifest-path"),
+            runner_dir.join("Cargo.toml").as_os_str().to_owned(),
+        ]
+    );
+    assert_eq!(
+        release_plan.cargo_args(),
+        vec![
+            OsString::from("build"),
+            OsString::from("--manifest-path"),
+            runner_dir.join("Cargo.toml").as_os_str().to_owned(),
+            OsString::from("--release"),
+        ]
+    );
+}
+
+#[test]
+fn runner_build_command_can_use_configured_cargo_binary() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let runner_dir = tempdir.path().join("runner");
+    fs::create_dir_all(&runner_dir).expect("create runner dir");
+    fs::write(runner_dir.join("Cargo.toml"), "[package]\n").expect("write manifest");
+    let plan = RunnerBuildPlan::new(&runner_dir, BuildProfile::Debug).expect("build plan");
+
+    let error = duan_build::BuildRunnerCommand::new(plan)
+        .with_cargo_bin("__duan_missing_cargo_binary__")
+        .run()
+        .expect_err("missing cargo binary should fail before executing build");
+
+    match error {
+        BuildError::BuildRunnerStart { runner_dir: _, .. } => {}
+        other => panic!("unexpected error: {other}"),
+    }
 }
 
 fn tiny_manifest() -> duan_scenario::Manifest {

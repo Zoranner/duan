@@ -1,7 +1,10 @@
 //! Build planning facade for generated runner projects.
 
+use std::ffi::OsString;
 use std::fmt;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus};
 
 use duan_runner_generator::error::RunnerGeneratorError;
 use duan_runner_generator::model::{
@@ -17,6 +20,18 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 #[derive(Debug)]
 pub enum BuildError {
     GenerateRunner(RunnerGeneratorError),
+    MissingRunnerManifest {
+        runner_dir: PathBuf,
+        manifest_path: PathBuf,
+    },
+    BuildRunnerStart {
+        runner_dir: PathBuf,
+        source: io::Error,
+    },
+    BuildRunnerFailed {
+        runner_dir: PathBuf,
+        status: ExitStatus,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -43,6 +58,25 @@ pub struct PackageDependency {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct GeneratedRunner {
     output_dir: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BuildProfile {
+    Debug,
+    Release,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RunnerBuildPlan {
+    runner_dir: PathBuf,
+    manifest_path: PathBuf,
+    profile: BuildProfile,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuildRunnerCommand {
+    plan: RunnerBuildPlan,
+    cargo_bin: OsString,
 }
 
 impl BuildPlan {
@@ -119,6 +153,99 @@ impl BuildPlan {
             dependencies,
             installs,
         }
+    }
+}
+
+impl BuildProfile {
+    pub fn from_release_flag(release: bool) -> Self {
+        if release {
+            Self::Release
+        } else {
+            Self::Debug
+        }
+    }
+}
+
+impl RunnerBuildPlan {
+    pub fn new(runner_dir: impl AsRef<Path>, profile: BuildProfile) -> BuildResult<Self> {
+        let runner_dir = runner_dir.as_ref().to_path_buf();
+        let manifest_path = runner_dir.join("Cargo.toml");
+
+        if !manifest_path.is_file() {
+            return Err(BuildError::MissingRunnerManifest {
+                runner_dir,
+                manifest_path,
+            });
+        }
+
+        Ok(Self {
+            runner_dir,
+            manifest_path,
+            profile,
+        })
+    }
+
+    pub fn runner_dir(&self) -> &Path {
+        &self.runner_dir
+    }
+
+    pub fn manifest_path(&self) -> &Path {
+        &self.manifest_path
+    }
+
+    pub fn profile(&self) -> BuildProfile {
+        self.profile
+    }
+
+    pub fn cargo_args(&self) -> Vec<OsString> {
+        let mut args = vec![
+            OsString::from("build"),
+            OsString::from("--manifest-path"),
+            self.manifest_path.as_os_str().to_owned(),
+        ];
+
+        if self.profile == BuildProfile::Release {
+            args.push(OsString::from("--release"));
+        }
+
+        args
+    }
+}
+
+impl BuildRunnerCommand {
+    pub fn new(plan: RunnerBuildPlan) -> Self {
+        Self {
+            plan,
+            cargo_bin: OsString::from("cargo"),
+        }
+    }
+
+    pub fn with_cargo_bin(mut self, cargo_bin: impl Into<OsString>) -> Self {
+        self.cargo_bin = cargo_bin.into();
+        self
+    }
+
+    pub fn plan(&self) -> &RunnerBuildPlan {
+        &self.plan
+    }
+
+    pub fn run(&self) -> BuildResult<()> {
+        let status = Command::new(&self.cargo_bin)
+            .args(self.plan.cargo_args())
+            .status()
+            .map_err(|source| BuildError::BuildRunnerStart {
+                runner_dir: self.plan.runner_dir.clone(),
+                source,
+            })?;
+
+        if !status.success() {
+            return Err(BuildError::BuildRunnerFailed {
+                runner_dir: self.plan.runner_dir.clone(),
+                status,
+            });
+        }
+
+        Ok(())
     }
 }
 
@@ -200,6 +327,25 @@ impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::GenerateRunner(source) => write!(f, "failed to generate runner: {source}"),
+            Self::MissingRunnerManifest {
+                runner_dir,
+                manifest_path,
+            } => write!(
+                f,
+                "runner directory `{}` does not contain runner manifest `{}`",
+                runner_dir.display(),
+                manifest_path.display()
+            ),
+            Self::BuildRunnerStart { runner_dir, source } => write!(
+                f,
+                "failed to start cargo build for runner directory `{}`: {source}",
+                runner_dir.display()
+            ),
+            Self::BuildRunnerFailed { runner_dir, status } => write!(
+                f,
+                "cargo build failed for runner directory `{}` with status {status}",
+                runner_dir.display()
+            ),
         }
     }
 }
@@ -208,6 +354,8 @@ impl std::error::Error for BuildError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::GenerateRunner(source) => Some(source),
+            Self::BuildRunnerStart { source, .. } => Some(source),
+            Self::MissingRunnerManifest { .. } | Self::BuildRunnerFailed { .. } => None,
         }
     }
 }
