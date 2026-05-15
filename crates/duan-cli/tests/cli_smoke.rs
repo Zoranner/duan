@@ -14,7 +14,7 @@ fn workspace_path(path: &str) -> PathBuf {
 
 #[test]
 fn scenario_validate_accepts_example_manifest() {
-    let scenario = workspace_path("examples/scenarios/free-fall.duan");
+    let scenario = workspace_path("examples/scenarios/free-fall/scenario.duan");
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
@@ -38,7 +38,7 @@ fn runner_generate_writes_project_without_building_it() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let out_dir = tempdir.path().join("runner");
     let out_arg = out_dir.to_string_lossy().into_owned();
-    let scenario = workspace_path("examples/scenarios/free-fall.duan");
+    let scenario = workspace_path("examples/scenarios/free-fall/scenario.duan");
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
@@ -69,7 +69,7 @@ fn runner_generate_writes_project_without_building_it() {
         cargo_toml.contains("duan-runner = { version = \"0.1.0\", registry = \"duan-private\" }")
     );
     assert!(cargo_toml.contains(
-        "examples-free-fall-body = { version = \"0.1.0\", registry = \"duan-private\" }"
+        "example-freefall-physics = { version = \"0.1.0\", registry = \"duan-private\" }"
     ));
 
     let main_rs = fs::read_to_string(out_dir.join("src/main.rs")).expect("read main.rs");
@@ -97,7 +97,7 @@ fn package_inspect_reads_metadata_from_directory() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),
-        "package: examples-free-fall-body\nversion: 0.1.0\ncrate: examples-free-fall-body\nprovides: 4\n"
+        "package: example-freefall-physics\nversion: 0.1.0\ncrate: example-freefall-physics\nprovides: 4\n"
     );
 }
 
@@ -118,7 +118,7 @@ fn package_inspect_reads_metadata_from_file() {
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("crate: examples-free-fall-body\n"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("crate: example-freefall-physics\n"));
 }
 
 #[test]
@@ -287,18 +287,18 @@ fn write_free_fall_body_cache(package_dir: &std::path::Path) {
         package_dir.join("duan.toml"),
         r#"
 [duan.package]
-id = "examples-free-fall-body"
+id = "example-freefall-physics"
 version = "0.1.0"
 name = "Free Fall Body"
 
 [duan.rust]
-crate = "examples-free-fall-body"
+crate = "example-freefall-physics"
 
 [provides.components]
-"examples-free-fall-body/position-2" = "schemas/position-2.json"
-"examples-free-fall-body/velocity-2" = "schemas/velocity-2.json"
-"examples-free-fall-body/static-body" = "schemas/static-body.json"
-"examples-free-fall-body/collider" = "schemas/collider.json"
+"example-freefall-physics/position-2" = "schemas/position-2.json"
+"example-freefall-physics/velocity-2" = "schemas/velocity-2.json"
+"example-freefall-physics/static-body" = "schemas/static-body.json"
+"example-freefall-physics/collider" = "schemas/collider.json"
 "#,
     )
     .expect("write generated package cache metadata");
@@ -306,25 +306,25 @@ crate = "examples-free-fall-body"
     write_schema(
         package_dir,
         "schemas/position-2.json",
-        "examples-free-fall-body/position-2",
+        "example-freefall-physics/position-2",
         "component",
     );
     write_schema(
         package_dir,
         "schemas/velocity-2.json",
-        "examples-free-fall-body/velocity-2",
+        "example-freefall-physics/velocity-2",
         "component",
     );
     write_schema(
         package_dir,
         "schemas/static-body.json",
-        "examples-free-fall-body/static-body",
+        "example-freefall-physics/static-body",
         "component",
     );
     write_schema(
         package_dir,
         "schemas/collider.json",
-        "examples-free-fall-body/collider",
+        "example-freefall-physics/collider",
         "component",
     );
 }
