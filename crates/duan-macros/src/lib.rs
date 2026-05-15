@@ -63,6 +63,8 @@ impl MacroOutput {
 struct ItemArgs {
     id: Option<LitStr>,
     label: Option<LitStr>,
+    description: Option<LitStr>,
+    display_name: Option<LitStr>,
     kind: Option<LitStr>,
     components: Vec<Path>,
     writes: Vec<Path>,
@@ -137,6 +139,7 @@ fn expand_component_tokens(
     let fields = component_schema_fields(&input.data)?;
     strip_field_attr(&mut input.data, "field");
     let original = include_input.then(|| quote! { #input });
+    let display = item_display_methods(&args);
 
     Ok(quote! {
         #original
@@ -155,6 +158,7 @@ fn expand_component_tokens(
                         ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id"),
                         Self::schema(),
                     )
+                    #(#display)*
                 )
             }
         }
@@ -173,6 +177,7 @@ fn expand_event_tokens(
     let name = input.ident.clone();
     let id = required_lit(&args.id, "event id")?;
     let original = include_input.then(|| quote! { #input });
+    let display = item_display_methods(&args);
 
     Ok(quote! {
         #original
@@ -182,7 +187,10 @@ fn expand_event_tokens(
 
             pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
                 ::duan_catalog::PackageItemKind::event(
-                    ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                    ::duan_catalog::EventDescriptor::new(
+                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                    )
+                    #(#display)*
                 )
             }
         }
@@ -204,6 +212,7 @@ fn expand_entity(args: TokenStream2, input: ItemImpl) -> MacroOutput {
         let ty = impl_self_ty(&input)?.clone();
         let name = type_ident(&ty)?.clone();
         let component_ids = parsed.components.iter().map(item_id_for_path);
+        let display = item_display_methods(&parsed);
 
         Ok(quote! {
             #input
@@ -215,7 +224,8 @@ fn expand_entity(args: TokenStream2, input: ItemImpl) -> MacroOutput {
                     let descriptor = ::duan_catalog::EntityDescriptor::new(
                         ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
-                    #(.component(#component_ids))*;
+                    #(.component(#component_ids))*
+                    #(#display)*;
 
                     ::duan_catalog::PackageItemKind::entity(descriptor)
                 }
@@ -238,7 +248,10 @@ fn expand_domain(args: TokenStream2, mut input: ItemImpl) -> MacroOutput {
         ensure_assoc_type(&mut input, "Writes", writes);
         ensure_assoc_type(&mut input, "Reads", reads);
         ensure_assoc_type(&mut input, "After", after);
-        let dependencies = parsed.after.iter().map(item_id_for_path);
+        let write_ids = parsed.writes.iter().map(item_id_for_path);
+        let read_ids = parsed.reads.iter().map(item_id_for_path);
+        let after_ids = parsed.after.iter().map(item_id_for_path);
+        let display = item_display_methods(&parsed);
 
         Ok(quote! {
             #input
@@ -250,7 +263,10 @@ fn expand_domain(args: TokenStream2, mut input: ItemImpl) -> MacroOutput {
                     let descriptor = ::duan_catalog::RegistrationDescriptor::new(
                         ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
-                    #(.dependency(#dependencies))*;
+                    #(.write(#write_ids))*
+                    #(.read(#read_ids))*
+                    #(.after_dependency(#after_ids))*
+                    #(#display)*;
 
                     ::duan_catalog::PackageItemKind::domain(descriptor)
                 }
@@ -284,7 +300,8 @@ fn expand_handler(args: TokenStream2, input: ItemImpl, kind: HandlerKind) -> Mac
             .event
             .as_ref()
             .map(item_id_for_path)
-            .map(|dependency| quote! { .dependency(#dependency) });
+            .map(|event_id| quote! { .event_binding(#event_id) });
+        let display = item_display_methods(&parsed);
         let constructor = match kind {
             HandlerKind::Reaction => quote! { reaction },
             HandlerKind::Observer => quote! { observer },
@@ -300,7 +317,8 @@ fn expand_handler(args: TokenStream2, input: ItemImpl, kind: HandlerKind) -> Mac
                     let descriptor = ::duan_catalog::RegistrationDescriptor::new(
                         ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
-                    #event_dependency;
+                    #event_dependency
+                    #(#display)*;
 
                     ::duan_catalog::PackageItemKind::#constructor(descriptor)
                 }
@@ -334,6 +352,10 @@ fn parse_item_attr(attr: &Attribute, output: &mut ItemArgs) -> Result<()> {
             output.id = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("label") {
             output.label = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("description") {
+            output.description = Some(meta.value()?.parse()?);
+        } else if meta.path.is_ident("display_name") || meta.path.is_ident("display") {
+            output.display_name = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("kind") {
             output.kind = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("event") {
@@ -361,6 +383,20 @@ fn parse_item_attr(attr: &Attribute, output: &mut ItemArgs) -> Result<()> {
         }
         Ok(())
     })
+}
+
+fn item_display_methods(args: &ItemArgs) -> Vec<TokenStream2> {
+    let mut methods = Vec::new();
+    if let Some(label) = &args.label {
+        methods.push(quote! { .label(#label) });
+    }
+    if let Some(description) = &args.description {
+        methods.push(quote! { .description(#description) });
+    }
+    if let Some(display_name) = &args.display_name {
+        methods.push(quote! { .display_name(#display_name) });
+    }
+    methods
 }
 
 fn component_schema_fields(data: &Data) -> Result<Vec<TokenStream2>> {
