@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-duan-package = { path = "../duan-package" }
+duan-catalog = { path = "../duan-catalog" }
 duan-runner-generator = { path = "../duan-runner-generator" }
 duan-scenario = { path = "../duan-scenario" }
 thiserror = "1"

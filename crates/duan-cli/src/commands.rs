@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use clap::{Args, Parser, Subcommand};
-use duan_package::PackageMetadata;
+use duan_catalog::PackageMetadata;
 use duan_runner_generator::model::{
     CrateDependency, PackageInstall, RegistryConfig, RunnerProject,
 };
@@ -314,7 +314,7 @@ fn runner_project_from_manifest(
 ) -> RunnerProject {
     let mut dependencies = vec![
         CrateDependency::registry("duan", env!("CARGO_PKG_VERSION"), &registry_name),
-        CrateDependency::registry("duan-package", env!("CARGO_PKG_VERSION"), &registry_name),
+        CrateDependency::registry("duan-catalog", env!("CARGO_PKG_VERSION"), &registry_name),
         CrateDependency::registry("duan-scenario", env!("CARGO_PKG_VERSION"), &registry_name),
     ];
     let mut installs = Vec::new();
