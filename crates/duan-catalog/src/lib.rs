@@ -15,8 +15,8 @@ pub use factory::{
 pub use id::{ItemId, PackageId, VersionReqText};
 pub use metadata::{PackageMetadata, ProvidesMetadata, PACKAGE_METADATA_FILE};
 pub use package::{
-    ComponentDescriptor, EntityDescriptor, EventDescriptor, Package, PackageBuilder,
-    PackageDependency, PackageItem, PackageItemKind, PackageItemRegistration,
+    ComponentDescriptor, EntityDescriptor, EventDescriptor, ItemDisplayMetadata, Package,
+    PackageBuilder, PackageDependency, PackageItem, PackageItemKind, PackageItemRegistration,
     RegistrationDescriptor,
 };
 pub use registry::Registry;

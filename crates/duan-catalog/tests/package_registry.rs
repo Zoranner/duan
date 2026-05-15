@@ -1,7 +1,7 @@
 use duan_catalog::{
     ComponentDescriptor, DisplayMetadata, EntityDescriptor, FieldSchema, ItemId, Package,
-    PackageDependency, PackageId, PrimitiveKind, PrimitiveValue, Range, Registry, Schema, Unit,
-    VersionReqText,
+    PackageDependency, PackageId, PackageItemKind, PrimitiveKind, PrimitiveValue, Range,
+    RegistrationDescriptor, Registry, Schema, Unit, VersionReqText,
 };
 
 #[test]
@@ -205,4 +205,86 @@ fn registry_supports_chain_install_for_generated_runners() {
     assert!(registry
         .package(&PackageId::new("examples-motion").unwrap())
         .is_some());
+}
+
+#[test]
+fn descriptors_record_display_and_declared_domain_metadata() {
+    let velocity_id = ItemId::new("examples-motion/velocity").unwrap();
+    let telemetry_id = ItemId::new("examples-motion/telemetry").unwrap();
+    let gravity_id = ItemId::new("examples-motion/gravity").unwrap();
+    let motion_id = ItemId::new("examples-motion/motion").unwrap();
+
+    let descriptor = RegistrationDescriptor::new(motion_id.clone())
+        .label("Motion")
+        .description("Integrates motion state")
+        .display_name("Motion Domain")
+        .write(velocity_id.clone())
+        .read(telemetry_id.clone())
+        .after_dependency(gravity_id.clone());
+
+    assert_eq!(descriptor.label_text(), Some("Motion"));
+    assert_eq!(
+        descriptor.description_value(),
+        Some("Integrates motion state")
+    );
+    assert_eq!(descriptor.display_name_value(), Some("Motion Domain"));
+    assert_eq!(descriptor.writes(), &[velocity_id]);
+    assert_eq!(descriptor.reads(), &[telemetry_id]);
+    assert_eq!(descriptor.after(), std::slice::from_ref(&gravity_id));
+    assert_eq!(descriptor.dependencies(), &[gravity_id]);
+}
+
+#[test]
+fn registration_descriptor_deserializes_legacy_dependency_only_metadata() {
+    let descriptor: RegistrationDescriptor = serde_json::from_str(
+        r#"{
+            "id": "examples-motion/motion",
+            "dependencies": ["examples-motion/gravity"]
+        }"#,
+    )
+    .unwrap();
+
+    assert_eq!(descriptor.id().as_str(), "examples-motion/motion");
+    assert_eq!(
+        descriptor.dependencies()[0].as_str(),
+        "examples-motion/gravity"
+    );
+    assert!(descriptor.reads().is_empty());
+    assert!(descriptor.writes().is_empty());
+    assert!(descriptor.after().is_empty());
+    assert!(descriptor.event().is_none());
+    assert!(descriptor.display_metadata().is_none());
+}
+
+#[test]
+fn descriptors_record_reaction_event_binding_separately_from_dependencies() {
+    let event_id = ItemId::new("examples-motion/collision").unwrap();
+    let reaction_id = ItemId::new("examples-motion/bounce").unwrap();
+
+    let descriptor = RegistrationDescriptor::new(reaction_id)
+        .label("Bounce")
+        .event_binding(event_id.clone());
+
+    assert_eq!(descriptor.event(), Some(&event_id));
+    assert_eq!(descriptor.dependencies(), &[event_id]);
+    assert_eq!(descriptor.label_text(), Some("Bounce"));
+}
+
+#[test]
+fn package_item_kind_exposes_registration_descriptors() {
+    let domain_id = ItemId::new("examples-motion/motion").unwrap();
+    let event_id = ItemId::new("examples-motion/collision").unwrap();
+
+    let domain =
+        PackageItemKind::domain(RegistrationDescriptor::new(domain_id).read(event_id.clone()));
+    let reaction = PackageItemKind::reaction(
+        RegistrationDescriptor::new(ItemId::new("examples-motion/bounce").unwrap())
+            .event_binding(event_id.clone()),
+    );
+
+    assert_eq!(
+        domain.registration().unwrap().reads(),
+        std::slice::from_ref(&event_id)
+    );
+    assert_eq!(reaction.registration().unwrap().event(), Some(&event_id));
 }
