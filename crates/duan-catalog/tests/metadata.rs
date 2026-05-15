@@ -58,8 +58,8 @@ fn metadata_loads_from_package_file_path() {
 
     let metadata = PackageMetadata::load_from_path(&package_path).expect("load metadata");
 
-    assert_eq!(metadata.package_id(), "examples-free-fall-body");
-    assert_eq!(metadata.rust_crate(), "examples-free-fall-body");
+    assert_eq!(metadata.package_id(), "example-freefall-physics");
+    assert_eq!(metadata.rust_crate(), "example-freefall-physics");
     assert_eq!(metadata.provides_components_count(), 4);
 }
 
@@ -70,7 +70,7 @@ fn metadata_loads_duan_catalog_toml_from_directory() {
 
     let metadata = PackageMetadata::load_from_path(package_dir.path()).expect("load metadata");
 
-    assert_eq!(metadata.package_id(), "examples-free-fall-body");
+    assert_eq!(metadata.package_id(), "example-freefall-physics");
     assert_eq!(metadata.provides_components_count(), 4);
 }
 
@@ -315,18 +315,18 @@ fn write_free_fall_body_cache(package_dir: &std::path::Path) {
         package_dir,
         r#"
 [duan.package]
-id = "examples-free-fall-body"
+id = "example-freefall-physics"
 version = "0.1.0"
 name = "Free Fall Body"
 
 [duan.rust]
-crate = "examples-free-fall-body"
+crate = "example-freefall-physics"
 
 [provides.components]
-"examples-free-fall-body/position-2" = "schemas/position-2.json"
-"examples-free-fall-body/velocity-2" = "schemas/velocity-2.json"
-"examples-free-fall-body/static-body" = "schemas/static-body.json"
-"examples-free-fall-body/collider" = "schemas/collider.json"
+"example-freefall-physics/position-2" = "schemas/position-2.json"
+"example-freefall-physics/velocity-2" = "schemas/velocity-2.json"
+"example-freefall-physics/static-body" = "schemas/static-body.json"
+"example-freefall-physics/collider" = "schemas/collider.json"
 "#,
     );
 }
