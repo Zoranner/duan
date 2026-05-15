@@ -107,19 +107,20 @@ DUAN 把仿真系统拆成几个稳定角色：
 
 当前本机 Criterion 基准显示：常规万级对象推演通常处于毫秒级以内到约 1.5ms，复杂综合管线约 7ms，极端大量新增/销毁场景约 10-12ms。
 
-这些数字用于说明当前内核量级，不构成对所有机器和所有业务模型的性能承诺。完整说明见 [性能说明](docs/duan-docs/reference/performance.md)。
+这些数字用于说明当前内核量级，不构成对所有机器和所有业务模型的性能承诺。完整说明见 [性能说明](docs/runtime/reference/performance.md)。
 
 ## 文档
 
-正式用户文档位于 [docs/duan-docs](docs/duan-docs/index.md)。
+Runtime 文档位于 [docs/runtime](docs/runtime/index.md)。平台层的 package、scenario project、runner、editor 和交付设计位于外层仓库 `docs/`。
 
-- [架构概览](docs/duan-docs/architecture/overview.md)
-- [执行契约](docs/duan-docs/architecture/execution-contract.md)
-- [实体](docs/duan-docs/concepts/entity.md)
-- [组件](docs/duan-docs/concepts/component.md)
-- [域](docs/duan-docs/concepts/domain.md)
-- [事件](docs/duan-docs/concepts/event.md)
-- [性能说明](docs/duan-docs/reference/performance.md)
+- [架构概览](docs/runtime/architecture/overview.md)
+- [执行契约](docs/runtime/architecture/execution-contract.md)
+- [设计哲学](docs/runtime/architecture/philosophy.md)
+- [实体](docs/runtime/concepts/entity.md)
+- [组件](docs/runtime/concepts/component.md)
+- [域](docs/runtime/concepts/domain.md)
+- [事件](docs/runtime/concepts/event.md)
+- [性能说明](docs/runtime/reference/performance.md)
 
 ## 许可证
 

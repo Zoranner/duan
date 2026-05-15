@@ -1,8 +1,10 @@
-# DUAN 用户文档
+# DUAN Runtime Documentation
 
-DUAN 是一个面向复杂规则推演的 Rust 仿真运行时内核。它提供世界容器、实体与组件存储、域调度、事件分发、快照读取、时间推进和生命周期命令等基础设施；具体业务规则由用户实现。
+DUAN runtime 是一个面向复杂规则推演的 Rust 仿真运行时内核。它提供世界容器、实体与组件存储、域调度、事件分发、快照读取、时间推进和生命周期命令等基础设施；具体业务规则由用户实现。
 
-这套文档围绕当前公开模型展开，帮助用户从概念理解、规则建模、场景装配到测试验证逐步落地。
+这套文档只覆盖 runtime 层：一个 `World` 内部如何执行、如何读写组件、如何调度域、如何处理事件和生命周期。
+
+包作者体验、scenario manifest、scenario project、runner、editor 和交付属于外层 DUAN 平台文档，不在 runtime 文档内定义。
 
 ## 当前定位
 
@@ -35,7 +37,7 @@ DUAN 适合体系仿真、任务推演、调度仿真和规则驱动性能仿真
 
 ## 使用指南
 
-- [场景配置](./guides/scenario.md) — 如何把业务场景装配成世界、域和初始实体。
+- [手写 World 装配](./guides/manual-world-setup.md) — 不使用平台 manifest 时，如何用 Rust 装配世界、域和初始实体。
 - [自定义域](./guides/custom-domain.md) — 如何实现自定义域。
 - [自定义组件](./guides/custom-component.md) — 如何定义组件。
 - [惯用法](./guides/idioms.md) — 常见建模和热路径写法。
