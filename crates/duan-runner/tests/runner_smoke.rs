@@ -1,6 +1,6 @@
 use duan_catalog::{
-    ComponentDescriptor, EntityDescriptor, ItemId, Package, PackageError, PackageId, Registry,
-    Schema,
+    ComponentDescriptor, DomainFactory, EntityDescriptor, EntityFactory, FactoryRegistry, ItemId,
+    Package, PackageError, PackageId, ReactionFactory, Registry, Schema,
 };
 use duan_runner::{run_scenario, RunStatus, Runner};
 use duan_scenario::load_yaml_str;
@@ -33,6 +33,45 @@ fn tiny_registry() -> Registry {
         .build();
 
     Registry::new().install(package).unwrap()
+}
+
+#[derive(Debug)]
+struct StubDomainFactory;
+
+impl DomainFactory for StubDomainFactory {
+    fn item_id(&self) -> &'static str {
+        "tiny-motion/kinematics"
+    }
+
+    fn describe(&self) -> String {
+        "stub domain".to_owned()
+    }
+}
+
+#[derive(Debug)]
+struct StubReactionFactory;
+
+impl ReactionFactory for StubReactionFactory {
+    fn item_id(&self) -> &'static str {
+        "tiny-motion/integrate"
+    }
+
+    fn describe(&self) -> String {
+        "stub reaction".to_owned()
+    }
+}
+
+#[derive(Debug)]
+struct StubEntityFactory;
+
+impl EntityFactory for StubEntityFactory {
+    fn item_id(&self) -> &'static str {
+        "tiny-motion/body"
+    }
+
+    fn describe(&self) -> String {
+        "stub entity".to_owned()
+    }
 }
 
 #[test]
@@ -142,4 +181,59 @@ entities:
             component_id: id("tiny-motion/mass"),
         }
     );
+}
+
+#[test]
+fn runner_exposes_execution_plan_factory_preflight_without_running_runtime() {
+    let runner = Runner::new(tiny_registry());
+    let manifest = load_yaml_str(
+        r#"
+scenario:
+  id: factory_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: 0.1.0
+
+domains:
+  - type: tiny-motion/kinematics
+    factory: kinematics
+
+reactions:
+  - type: tiny-motion/integrate
+    factory: integrate
+
+entities:
+  - id: body
+    type: tiny-motion/body
+"#,
+    )
+    .unwrap();
+
+    let report = runner.run(&manifest).unwrap();
+    assert_eq!(report.status, RunStatus::PlannedOnly);
+
+    let factories = FactoryRegistry::new()
+        .with_domain(StubDomainFactory)
+        .unwrap()
+        .with_entity(StubEntityFactory)
+        .unwrap();
+    let error = runner
+        .plan_for_execution(&manifest, &factories)
+        .expect_err("execution preflight should require all declared factories");
+    assert_eq!(
+        error,
+        PackageError::MissingFactory {
+            location: "reactions[0].factory".to_owned(),
+            item_id: id("tiny-motion/integrate"),
+            expected_kind: "reaction",
+        }
+    );
+
+    let factories = factories.with_reaction(StubReactionFactory).unwrap();
+    let executable_plan = runner
+        .plan_for_execution(&manifest, &factories)
+        .expect("all declared factories are registered");
+    assert_eq!(executable_plan.factory_bindings().len(), 3);
 }

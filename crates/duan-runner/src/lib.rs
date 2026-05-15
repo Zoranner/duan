@@ -4,7 +4,7 @@ mod error;
 
 pub use error::RunnerResult;
 
-use duan_catalog::{AssemblyPlan, Registry};
+use duan_catalog::{AssemblyPlan, FactoryRegistry, Registry};
 use duan_scenario::{Manifest, RunOptions};
 
 #[derive(Clone, Debug)]
@@ -34,6 +34,14 @@ impl Runner {
 
     pub fn plan(&self, manifest: &Manifest) -> RunnerResult<AssemblyPlan> {
         AssemblyPlan::from_manifest(manifest, &self.registry)
+    }
+
+    pub fn plan_for_execution(
+        &self,
+        manifest: &Manifest,
+        factories: &FactoryRegistry,
+    ) -> RunnerResult<AssemblyPlan> {
+        AssemblyPlan::from_manifest_for_execution(manifest, &self.registry, factories)
     }
 
     pub fn run(&self, manifest: &Manifest) -> RunnerResult<RunReport> {
