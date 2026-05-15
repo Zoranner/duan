@@ -1,5 +1,5 @@
 [package]
-name = "duan-package"
+name = "duan-catalog"
 version = "0.1.0"
 edition = "2021"
 description = "DUAN package metadata, schema, and assembly-time registry"

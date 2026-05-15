@@ -1,4 +1,4 @@
-# duan-package
+# duan-catalog
 
 Package registry, schema, metadata, and factory API for DUAN packages.
 

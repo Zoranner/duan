@@ -2,10 +2,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use duan_package::{PackageError, PackageMetadata};
+use duan_catalog::{PackageError, PackageMetadata};
 
 #[test]
-fn metadata_deserializes_minimal_duan_package_toml() {
+fn metadata_deserializes_minimal_duan_catalog_toml() {
     let metadata = PackageMetadata::from_toml_str(
         r#"
 [duan.package]
@@ -64,7 +64,7 @@ fn metadata_loads_from_package_file_path() {
 }
 
 #[test]
-fn metadata_loads_duan_package_toml_from_directory() {
+fn metadata_loads_duan_catalog_toml_from_directory() {
     let package_dir = TempPackageDir::new();
     write_free_fall_body_cache(package_dir.path());
 
@@ -365,7 +365,7 @@ impl TempPackageDir {
             .expect("system time")
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "duan-package-metadata-test-{}-{nanos}-{id}",
+            "duan-catalog-metadata-test-{}-{nanos}-{id}",
             std::process::id()
         ));
         std::fs::create_dir_all(&path).expect("create temp package dir");

@@ -1,4 +1,4 @@
-use duan_package::{
+use duan_catalog::{
     ComponentDescriptor, DisplayMetadata, EntityDescriptor, FieldSchema, ItemId, Package,
     PackageDependency, PackageId, PrimitiveKind, PrimitiveValue, Range, Registry, Schema, Unit,
     VersionReqText,
