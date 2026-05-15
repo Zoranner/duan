@@ -1,0 +1,12 @@
+[package]
+name = "duan-runner"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/zoranner/duan-simulate"
+description = "Planned-only DUAN scenario runner and audit report"
+
+[dependencies]
+duan-package = { path = "../duan-package" }
+duan-scenario = { path = "../duan-scenario" }
+thiserror = "1"
