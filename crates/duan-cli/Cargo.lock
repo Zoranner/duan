@@ -126,7 +126,6 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 name = "duan-build"
 version = "0.1.0"
 dependencies = [
- "duan-runner-generator",
  "duan-scenario",
 ]
 
@@ -153,10 +152,6 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
-
-[[package]]
-name = "duan-runner-generator"
-version = "0.1.0"
 
 [[package]]
 name = "duan-runtime"
