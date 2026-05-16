@@ -151,7 +151,7 @@ impl Reaction<FireEvent> for SpawnMissile {
 
 ## 用 install 函数组织模块
 
-大型项目不要把所有注册写在入口里：
+在 runtime crate 内手写装配较多时，可以用 `install()` 把一组域和事件处理器收拢成辅助函数，避免把所有注册堆在入口里：
 
 ```rust
 pub fn install(builder: WorldBuilder) -> WorldBuilder {
@@ -169,6 +169,8 @@ let world = World::builder()
     .apply(combat::install)
     .build();
 ```
+
+这只是 runtime 手写装配的组织习惯，不等于 package authoring 的长期入口。平台 package item 应由 Rust 注解或宏收集，再交给平台层生成或汇总注册信息。
 
 ## 测试和基准入口
 

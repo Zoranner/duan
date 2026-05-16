@@ -37,6 +37,8 @@ impl Reaction<HitEvent> for DestroyOnHit {
 }
 ```
 
+这个 `Reaction` 示例属于 runtime `WorldBuilder` 的手写装配边界，不是平台 package authoring 的集中注册推荐写法。
+
 这些命令在 command commit point 统一落地。事件处理阶段内的观察器不会因为前一个反应器刚请求销毁而立刻看到实体消失。
 
 ## 标识复用

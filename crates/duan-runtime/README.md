@@ -23,8 +23,10 @@ DUAN 适合用作体系仿真、任务推演、调度仿真、规则驱动性能
 
 ```toml
 [dependencies]
-duan = "0.1"
+duan = { package = "duan-runtime", version = "0.1" }
 ```
+
+当前运行时 Cargo package name 是 `duan-runtime`。上面的写法通过 dependency alias 继续把 library crate/import 暴露为 `duan`，因此示例代码仍使用 `use duan::prelude::*;`。未来 facade `duan` 将作为外层平台入口，承载 package、scenario project、runner 和 editor 等平台能力。
 
 日常开发推荐导入 prelude：
 
@@ -77,12 +79,14 @@ let position = world.get::<Position>(ball).unwrap();
 println!("ball.y = {:.3}", position.y);
 ```
 
-运行仓库示例：
+运行 runtime crate 内部示例：
 
 ```powershell
-cargo run --manifest-path examples/free_fall/Cargo.toml
-cargo run --manifest-path examples/naval_combat/Cargo.toml
+cargo run --manifest-path packages/duan-core/examples/free_fall/Cargo.toml
+cargo run --manifest-path packages/duan-core/examples/naval_combat/Cargo.toml
 ```
+
+这些示例用于展示运行时 crate 的 API 和执行契约，不是外层平台的 scenario project。
 
 ## 核心模型
 
