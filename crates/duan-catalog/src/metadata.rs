@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 
@@ -53,7 +54,7 @@ pub struct ProvidesMetadata {
 
 impl PackageMetadata {
     pub fn from_toml_str(source: &str) -> PackageResult<Self> {
-        toml::from_str(source).map_err(|source| PackageError::ParseMetadata(source.to_string()))
+        toml::from_str(source).map_err(|source| PackageError::ParseMetadata(Arc::new(source)))
     }
 
     pub fn load_from_path(path: impl AsRef<Path>) -> PackageResult<Self> {
@@ -75,7 +76,7 @@ impl PackageMetadata {
         let source =
             fs::read_to_string(&metadata_path).map_err(|source| PackageError::ReadMetadata {
                 path: metadata_path.clone(),
-                source: source.to_string(),
+                source: Arc::new(source),
             })?;
         Self::from_toml_str(&source).map(|metadata| (metadata, base_path))
     }
@@ -168,7 +169,7 @@ fn validate_schema_group(
             item_id: item_id.clone(),
             schema_path: schema_path.clone(),
             path: path.clone(),
-            source: source.to_string(),
+            source: Arc::new(source),
         })?;
         let schema = parse_schema_header(item_id, schema_path, &source)?;
         let actual_id = schema.id.ok_or_else(|| PackageError::MissingSchemaField {
@@ -229,6 +230,6 @@ fn parse_schema_header(
     serde_json::from_str(source).map_err(|source| PackageError::ParseSchema {
         item_id: item_id.to_owned(),
         schema_path: schema_path.to_owned(),
-        source: source.to_string(),
+        source: Arc::new(source),
     })
 }

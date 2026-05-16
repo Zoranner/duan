@@ -1,19 +1,21 @@
 use std::fmt;
+use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use crate::{ItemId, PackageId};
 
 pub type PackageResult<T> = Result<T, PackageError>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub enum PackageError {
     InvalidId(String),
     InvalidVersionReq(String),
     ReadMetadata {
         path: PathBuf,
-        source: String,
+        source: Arc<io::Error>,
     },
-    ParseMetadata(String),
+    ParseMetadata(Arc<toml::de::Error>),
     InvalidSchemaPath {
         item_id: String,
         schema_path: String,
@@ -22,12 +24,12 @@ pub enum PackageError {
         item_id: String,
         schema_path: String,
         path: PathBuf,
-        source: String,
+        source: Arc<io::Error>,
     },
     ParseSchema {
         item_id: String,
         schema_path: String,
-        source: String,
+        source: Arc<serde_json::Error>,
     },
     MissingSchemaField {
         item_id: String,
@@ -80,6 +82,202 @@ impl PackageError {
             _ => None,
         }
     }
+}
+
+impl PartialEq for PackageError {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::InvalidId(left), Self::InvalidId(right)) => left == right,
+            (Self::InvalidVersionReq(left), Self::InvalidVersionReq(right)) => left == right,
+            (
+                Self::ReadMetadata {
+                    path: left_path,
+                    source: left_source,
+                },
+                Self::ReadMetadata {
+                    path: right_path,
+                    source: right_source,
+                },
+            ) => left_path == right_path && io_errors_eq(left_source, right_source),
+            (Self::ParseMetadata(left), Self::ParseMetadata(right)) => {
+                left.to_string() == right.to_string()
+            }
+            (
+                Self::InvalidSchemaPath {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                },
+                Self::InvalidSchemaPath {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                },
+            ) => left_item_id == right_item_id && left_schema_path == right_schema_path,
+            (
+                Self::ReadSchema {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                    path: left_path,
+                    source: left_source,
+                },
+                Self::ReadSchema {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                    path: right_path,
+                    source: right_source,
+                },
+            ) => {
+                left_item_id == right_item_id
+                    && left_schema_path == right_schema_path
+                    && left_path == right_path
+                    && io_errors_eq(left_source, right_source)
+            }
+            (
+                Self::ParseSchema {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                    source: left_source,
+                },
+                Self::ParseSchema {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                    source: right_source,
+                },
+            ) => {
+                left_item_id == right_item_id
+                    && left_schema_path == right_schema_path
+                    && left_source.to_string() == right_source.to_string()
+            }
+            (
+                Self::MissingSchemaField {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                    field: left_field,
+                },
+                Self::MissingSchemaField {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                    field: right_field,
+                },
+            ) => {
+                left_item_id == right_item_id
+                    && left_schema_path == right_schema_path
+                    && left_field == right_field
+            }
+            (
+                Self::SchemaIdMismatch {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                    actual_id: left_actual_id,
+                },
+                Self::SchemaIdMismatch {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                    actual_id: right_actual_id,
+                },
+            ) => {
+                left_item_id == right_item_id
+                    && left_schema_path == right_schema_path
+                    && left_actual_id == right_actual_id
+            }
+            (
+                Self::SchemaKindMismatch {
+                    item_id: left_item_id,
+                    schema_path: left_schema_path,
+                    expected_kind: left_expected_kind,
+                    actual_kind: left_actual_kind,
+                },
+                Self::SchemaKindMismatch {
+                    item_id: right_item_id,
+                    schema_path: right_schema_path,
+                    expected_kind: right_expected_kind,
+                    actual_kind: right_actual_kind,
+                },
+            ) => {
+                left_item_id == right_item_id
+                    && left_schema_path == right_schema_path
+                    && left_expected_kind == right_expected_kind
+                    && left_actual_kind == right_actual_kind
+            }
+            (Self::DuplicatePackage(left), Self::DuplicatePackage(right)) => left == right,
+            (Self::DuplicateItem(left), Self::DuplicateItem(right)) => left == right,
+            (Self::DuplicateFactory(left), Self::DuplicateFactory(right)) => left == right,
+            (
+                Self::MissingItem {
+                    location: left_location,
+                    item_id: left_item_id,
+                },
+                Self::MissingItem {
+                    location: right_location,
+                    item_id: right_item_id,
+                },
+            ) => left_location == right_location && left_item_id == right_item_id,
+            (
+                Self::UnexpectedItemKind {
+                    location: left_location,
+                    item_id: left_item_id,
+                    expected_kind: left_expected_kind,
+                },
+                Self::UnexpectedItemKind {
+                    location: right_location,
+                    item_id: right_item_id,
+                    expected_kind: right_expected_kind,
+                },
+            ) => {
+                left_location == right_location
+                    && left_item_id == right_item_id
+                    && left_expected_kind == right_expected_kind
+            }
+            (
+                Self::UnsupportedComponentOverride {
+                    entity_id: left_entity_id,
+                    entity_type: left_entity_type,
+                    component_id: left_component_id,
+                },
+                Self::UnsupportedComponentOverride {
+                    entity_id: right_entity_id,
+                    entity_type: right_entity_type,
+                    component_id: right_component_id,
+                },
+            ) => {
+                left_entity_id == right_entity_id
+                    && left_entity_type == right_entity_type
+                    && left_component_id == right_component_id
+            }
+            (
+                Self::MissingFactory {
+                    location: left_location,
+                    item_id: left_item_id,
+                    expected_kind: left_expected_kind,
+                },
+                Self::MissingFactory {
+                    location: right_location,
+                    item_id: right_item_id,
+                    expected_kind: right_expected_kind,
+                },
+            ) => {
+                left_location == right_location
+                    && left_item_id == right_item_id
+                    && left_expected_kind == right_expected_kind
+            }
+            (
+                Self::InvalidScenarioValue {
+                    location: left_location,
+                    expected: left_expected,
+                },
+                Self::InvalidScenarioValue {
+                    location: right_location,
+                    expected: right_expected,
+                },
+            ) => left_location == right_location && left_expected == right_expected,
+            _ => false,
+        }
+    }
+}
+
+impl Eq for PackageError {}
+
+fn io_errors_eq(left: &io::Error, right: &io::Error) -> bool {
+    left.kind() == right.kind() && left.to_string() == right.to_string()
 }
 
 impl fmt::Display for PackageError {
@@ -182,4 +380,14 @@ impl fmt::Display for PackageError {
     }
 }
 
-impl std::error::Error for PackageError {}
+impl std::error::Error for PackageError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ReadMetadata { source, .. } => Some(source.as_ref()),
+            Self::ParseMetadata(source) => Some(source.as_ref()),
+            Self::ReadSchema { source, .. } => Some(source.as_ref()),
+            Self::ParseSchema { source, .. } => Some(source.as_ref()),
+            _ => None,
+        }
+    }
+}

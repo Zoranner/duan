@@ -75,6 +75,33 @@ fn metadata_loads_duan_catalog_toml_from_directory() {
 }
 
 #[test]
+fn metadata_read_error_exposes_io_source() {
+    let package_dir = TempPackageDir::new();
+    let error = PackageMetadata::load_from_path(package_dir.path())
+        .expect_err("missing metadata should be rejected");
+
+    assert!(matches!(error, PackageError::ReadMetadata { .. }));
+    let source = std::error::Error::source(&error).expect("read metadata source");
+    let io_error = source
+        .downcast_ref::<std::io::Error>()
+        .expect("source should be io error");
+    assert_eq!(io_error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn metadata_parse_error_exposes_toml_source() {
+    let error = PackageMetadata::from_toml_str("[duan.package")
+        .expect_err("invalid metadata toml should be rejected");
+
+    assert!(matches!(error, PackageError::ParseMetadata(_)));
+    let source = std::error::Error::source(&error).expect("parse metadata source");
+    assert!(
+        source.downcast_ref::<toml::de::Error>().is_some(),
+        "source should be toml parse error"
+    );
+}
+
+#[test]
 fn metadata_validates_schema_files_for_all_provides_groups() {
     let package_dir = TempPackageDir::new();
     write_package(
@@ -214,11 +241,59 @@ crate = "demo-package"
     assert!(matches!(
         error,
         PackageError::ReadSchema {
-            item_id,
-            schema_path,
+            ref item_id,
+            ref schema_path,
             ..
         } if item_id == "demo-package/component" && schema_path == "schemas/missing.json"
     ));
+    let source = std::error::Error::source(&error).expect("read schema source");
+    let io_error = source
+        .downcast_ref::<std::io::Error>()
+        .expect("source should be io error");
+    assert_eq!(io_error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn metadata_rejects_invalid_schema_json_with_parse_source() {
+    let package_dir = TempPackageDir::new();
+    write_package(
+        package_dir.path(),
+        r#"
+[duan.package]
+id = "demo-package"
+version = "0.1.0"
+name = "Demo Package"
+
+[duan.rust]
+crate = "demo-package"
+
+[provides.components]
+"demo-package/component" = "schemas/component.json"
+"#,
+    );
+    let schema_path = package_dir.path().join("schemas/component.json");
+    std::fs::create_dir_all(schema_path.parent().expect("schema parent"))
+        .expect("create schema dir");
+    std::fs::write(&schema_path, "{").expect("write invalid schema");
+
+    let metadata = PackageMetadata::load_from_path(package_dir.path()).expect("load metadata");
+    let error = metadata
+        .validate_schema_files(package_dir.path())
+        .expect_err("invalid schema json should be rejected");
+
+    assert!(matches!(
+        error,
+        PackageError::ParseSchema {
+            ref item_id,
+            ref schema_path,
+            ..
+        } if item_id == "demo-package/component" && schema_path == "schemas/component.json"
+    ));
+    let source = std::error::Error::source(&error).expect("parse schema source");
+    assert!(
+        source.downcast_ref::<serde_json::Error>().is_some(),
+        "source should be serde_json error"
+    );
 }
 
 #[test]
