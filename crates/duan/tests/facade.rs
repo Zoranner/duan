@@ -1,4 +1,4 @@
-use duan::{catalog, Component, Event, World};
+use duan::{Component, Event};
 
 #[derive(Component, Clone, Default)]
 #[component(id = "facade-position", kind = "reality")]
@@ -11,10 +11,10 @@ struct FacadePosition {
 struct FacadeStarted;
 
 #[test]
-fn facade_exposes_runtime_catalog_and_authoring_macros() {
-    let _world = World::builder().build();
+fn facade_root_exposes_runtime_catalog_and_authoring_macros() {
+    let _world = duan::World::builder().build();
 
-    let package = catalog::collect_package!();
+    let package = duan::catalog::collect_package!();
     let item_ids: Vec<_> = package
         .items()
         .iter()
@@ -23,6 +23,24 @@ fn facade_exposes_runtime_catalog_and_authoring_macros() {
 
     assert!(item_ids.contains(&"duan/facade-position".to_owned()));
     assert!(item_ids.contains(&"duan/facade-started".to_owned()));
+    assert_eq!(FacadeStarted.event_name(), "duan/facade-started");
+    assert!(matches!(
+        FacadePosition::catalog_item(),
+        duan::catalog::PackageItemKind::Component(_)
+    ));
+}
+
+#[test]
+fn facade_supports_explicit_imports_without_prelude() {
+    use duan::{catalog, Component as ComponentTrait, Event as EventTrait, World};
+
+    fn assert_component<T: ComponentTrait>() {}
+    fn assert_event<T: EventTrait>() {}
+
+    let _world = World::new();
+
+    assert_component::<FacadePosition>();
+    assert_event::<FacadeStarted>();
     assert_eq!(FacadeStarted.event_name(), "duan/facade-started");
     assert!(matches!(
         FacadePosition::catalog_item(),
