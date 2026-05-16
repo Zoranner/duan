@@ -75,9 +75,6 @@ struct RunnerGenerateArgs {
         default_value = "sparse+https://registry.example.test/api/v1/crates/"
     )]
     registry_index: String,
-
-    #[arg(long)]
-    local_root: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -152,11 +149,8 @@ fn run_runner(command: RunnerCommand) -> Result<()> {
                 &args.scenario,
                 BuildRegistry::new(args.registry_name, args.registry_index),
             );
-            let plan = if let Some(local_root) = args.local_root {
-                plan.with_dependency_paths(local_dependency_paths(&local_root, &manifest)?)
-            } else {
-                plan
-            };
+            let plan =
+                plan.with_dependency_paths(local_dependency_paths(&args.scenario, &manifest)?);
             GeneratedRunner::write(&plan, &output_dir).map_err(|source| {
                 CliError::GenerateRunner {
                     scenario: args.scenario,
@@ -181,113 +175,53 @@ fn default_runner_output(scenario: &Path) -> PathBuf {
 }
 
 fn local_dependency_paths(
-    local_root: &Path,
+    scenario: &Path,
     manifest: &Manifest,
 ) -> Result<BTreeMap<String, PathBuf>> {
-    let local_root = absolute_path(local_root)?;
+    let scenario_dir = scenario.parent().unwrap_or_else(|| Path::new("."));
     let mut paths = BTreeMap::new();
-    collect_cargo_package_paths(&local_root.join("packages"), &mut paths)?;
-    collect_cargo_package_paths(&local_root.join("examples").join("packages"), &mut paths)?;
-    for crate_name in required_local_crates(manifest) {
-        if !paths.contains_key(&crate_name) {
-            return Err(CliError::MissingLocalDependency {
-                root: local_root,
-                crate_name,
-            });
+    for package in &manifest.packages {
+        if let Some(path) = &package.path {
+            paths.insert(
+                crate_name_from_package_id(&package.id),
+                absolute_scenario_path(scenario_dir, Path::new(path), scenario)?,
+            );
         }
+    }
+    if !paths.is_empty() {
+        let package_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        paths.insert("duan".to_string(), package_dir.join("../duan"));
+        paths.insert(
+            "duan-runner".to_string(),
+            package_dir.join("../duan-runner"),
+        );
+        paths.insert(
+            "duan-scenario".to_string(),
+            package_dir.join("../duan-scenario"),
+        );
     }
     Ok(paths)
 }
 
-fn required_local_crates(manifest: &Manifest) -> Vec<String> {
-    let mut crates = vec![
-        "duan".to_string(),
-        "duan-runner".to_string(),
-        "duan-scenario".to_string(),
-    ];
-    crates.extend(manifest.packages.iter().map(|package| {
-        package
-            .id
-            .chars()
-            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
-            .collect::<String>()
-    }));
-    crates
-}
-
-fn absolute_path(path: &Path) -> Result<PathBuf> {
+fn absolute_scenario_path(scenario_dir: &Path, path: &Path, scenario: &Path) -> Result<PathBuf> {
+    let path = scenario_dir.join(path);
     if path.is_absolute() {
-        return Ok(path.to_path_buf());
+        return Ok(path);
     }
 
     std::env::current_dir()
-        .map(|current_dir| current_dir.join(path))
-        .map_err(|source| CliError::ReadLocalRoot {
-            root: path.to_path_buf(),
+        .map(|current_dir| current_dir.join(&path))
+        .map_err(|source| CliError::ResolveScenarioPackagePath {
+            scenario: scenario.to_path_buf(),
+            path: path.to_path_buf(),
             source,
         })
 }
 
-fn collect_cargo_package_paths(root: &Path, paths: &mut BTreeMap<String, PathBuf>) -> Result<()> {
-    if !root.is_dir() {
-        return Ok(());
-    }
-
-    let entries = fs::read_dir(root).map_err(|source| CliError::ReadLocalRoot {
-        root: root.to_path_buf(),
-        source,
-    })?;
-
-    for entry in entries {
-        let entry = entry.map_err(|source| CliError::ReadLocalRoot {
-            root: root.to_path_buf(),
-            source,
-        })?;
-        let path = entry.path();
-        if path.is_dir() {
-            let manifest = path.join("Cargo.toml");
-            if manifest.is_file() {
-                if let Some(crate_name) = read_cargo_package_name(&manifest)? {
-                    paths.insert(crate_name, path);
-                }
-            } else {
-                collect_cargo_package_paths(&path, paths)?;
-            }
-        }
-    }
-
-    Ok(())
-}
-
-fn read_cargo_package_name(manifest: &Path) -> Result<Option<String>> {
-    let content = fs::read_to_string(manifest).map_err(|source| CliError::ReadLocalRoot {
-        root: manifest.to_path_buf(),
-        source,
-    })?;
-    let mut in_package = false;
-
-    for line in content.lines() {
-        let line = line.trim();
-        if line == "[package]" {
-            in_package = true;
-            continue;
-        }
-        if in_package && line.starts_with('[') {
-            return Ok(None);
-        }
-        if in_package {
-            if let Some(value) = line.strip_prefix("name") {
-                if let Some(value) = value.trim_start().strip_prefix('=') {
-                    let value = value.trim().trim_matches('"');
-                    if !value.is_empty() {
-                        return Ok(Some(value.to_string()));
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(None)
+fn crate_name_from_package_id(id: &str) -> String {
+    id.chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '-' })
+        .collect()
 }
 
 fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {

@@ -30,14 +30,16 @@ pub enum CliError {
         source: Box<duan_catalog::PackageError>,
     },
 
-    #[error("failed to read local dependency root `{}`: {source}", root.display())]
-    ReadLocalRoot { root: PathBuf, source: io::Error },
-
     #[error(
-        "local dependency root `{}` does not contain required crate `{crate_name}`",
-        root.display()
+        "failed to resolve package path `{}` for scenario `{}`: {source}",
+        path.display(),
+        scenario.display()
     )]
-    MissingLocalDependency { root: PathBuf, crate_name: String },
+    ResolveScenarioPackagePath {
+        scenario: PathBuf,
+        path: PathBuf,
+        source: io::Error,
+    },
 
     #[error("failed to build runner in directory `{}`: {source}", runner_dir.display())]
     BuildRunner {
