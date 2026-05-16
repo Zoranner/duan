@@ -198,13 +198,11 @@ domains:
         panic!("expected package error");
     };
 
-    assert_eq!(
-        error,
-        PackageError::MissingItem {
-            location: "domains[0].type".to_owned(),
-            item_id: id("tiny-motion/missing-domain"),
-        }
-    );
+    let PackageError::MissingItem { location, item_id } = error else {
+        panic!("expected missing item error");
+    };
+    assert_eq!(location, "domains[0].type");
+    assert_eq!(item_id, id("tiny-motion/missing-domain"));
 }
 
 #[test]
@@ -233,14 +231,17 @@ entities:
         panic!("expected package error");
     };
 
-    assert_eq!(
-        error,
-        PackageError::UnsupportedComponentOverride {
-            entity_id: "ball".to_owned(),
-            entity_type: id("tiny-motion/body"),
-            component_id: id("tiny-motion/mass"),
-        }
-    );
+    let PackageError::UnsupportedComponentOverride {
+        entity_id,
+        entity_type,
+        component_id,
+    } = error
+    else {
+        panic!("expected unsupported component override error");
+    };
+    assert_eq!(entity_id, "ball");
+    assert_eq!(entity_type, id("tiny-motion/body"));
+    assert_eq!(component_id, id("tiny-motion/mass"));
 }
 
 #[test]
@@ -285,14 +286,17 @@ entities:
     else {
         panic!("expected package error");
     };
-    assert_eq!(
-        error,
-        PackageError::MissingFactory {
-            location: "reactions[0].factory".to_owned(),
-            item_id: id("tiny-motion/integrate"),
-            expected_kind: "reaction",
-        }
-    );
+    let PackageError::MissingFactory {
+        location,
+        item_id,
+        expected_kind,
+    } = error
+    else {
+        panic!("expected missing factory error");
+    };
+    assert_eq!(location, "reactions[0].factory");
+    assert_eq!(item_id, id("tiny-motion/integrate"));
+    assert_eq!(expected_kind, "reaction");
 
     let factories = factories.with_reaction(StubReactionFactory).unwrap();
     let executable_plan = runner
