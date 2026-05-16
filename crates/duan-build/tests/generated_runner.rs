@@ -118,7 +118,7 @@ index = "sparse+https://registry.example.test/api/v1/crates/"
 
 #[test]
 fn generated_runner_uses_path_overrides_for_local_development() {
-    let manifest = tiny_manifest();
+    let manifest = local_tiny_manifest();
     let mut path_overrides = BTreeMap::new();
     path_overrides.insert("duan".to_string(), "../../packages/duan".into());
     path_overrides.insert(
@@ -149,6 +149,7 @@ fn generated_runner_uses_path_overrides_for_local_development() {
     assert!(cargo_toml.contains("duan-runner = { path = \"../../packages/duan-runner\" }"));
     assert!(cargo_toml.contains("duan-scenario = { path = \"../../packages/duan-scenario\" }"));
     assert!(cargo_toml.contains("tiny-motion = { path = \"../packages/tiny-motion\" }"));
+    assert!(!cargo_toml.contains("tiny-motion = { version = "));
 }
 
 #[test]
@@ -256,4 +257,19 @@ packages:
 "#,
     )
     .expect("load tiny manifest")
+}
+
+fn local_tiny_manifest() -> duan_scenario::Manifest {
+    load_yaml_str(
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    path: ../packages/tiny-motion
+"#,
+    )
+    .expect("load local tiny manifest")
 }

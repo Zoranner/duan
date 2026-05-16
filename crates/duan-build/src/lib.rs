@@ -58,7 +58,7 @@ pub struct BuildRegistry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PackageDependency {
     crate_name: String,
-    version: String,
+    version: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -96,7 +96,7 @@ impl BuildPlan {
             .packages
             .iter()
             .map(|package| {
-                PackageDependency::new(
+                PackageDependency::with_version(
                     crate_name_from_package_id(&package.id),
                     package.version.clone(),
                 )
@@ -138,7 +138,7 @@ impl BuildPlan {
         &self.package_dependencies
     }
 
-    fn to_runner_project(&self) -> RunnerProject {
+    fn to_runner_project(&self) -> BuildResult<RunnerProject> {
         let mut dependencies = vec![
             self.framework_dependency("duan"),
             self.framework_dependency("duan-runner"),
@@ -147,11 +147,11 @@ impl BuildPlan {
         let mut installs = Vec::new();
 
         for package in &self.package_dependencies {
-            dependencies.push(self.package_dependency(package));
+            dependencies.push(self.package_dependency(package)?);
             installs.push(PackageInstall::new(package.crate_name.clone()));
         }
 
-        RunnerProject {
+        Ok(RunnerProject {
             name: self.runner_crate_name.clone(),
             version: self.version.clone(),
             registry: RegistryConfig {
@@ -161,7 +161,7 @@ impl BuildPlan {
             scenario_path: self.scenario_path.display().to_string(),
             dependencies,
             installs,
-        }
+        })
     }
 
     fn framework_dependency(&self, crate_name: &str) -> CrateDependency {
@@ -170,15 +170,23 @@ impl BuildPlan {
         })
     }
 
-    fn package_dependency(&self, package: &PackageDependency) -> CrateDependency {
-        self.path_dependency(package.crate_name())
-            .unwrap_or_else(|| {
-                CrateDependency::registry(
-                    package.crate_name.clone(),
-                    package.version.clone(),
-                    self.registry.name(),
-                )
-            })
+    fn package_dependency(&self, package: &PackageDependency) -> BuildResult<CrateDependency> {
+        if let Some(dependency) = self.path_dependency(package.crate_name()) {
+            return Ok(dependency);
+        }
+
+        let Some(version) = package.version.clone() else {
+            return Err(BuildError::InvalidRunnerProject(format!(
+                "dependency `{}` must have version or path override",
+                package.crate_name()
+            )));
+        };
+
+        Ok(CrateDependency::registry(
+            package.crate_name.clone(),
+            version,
+            self.registry.name(),
+        ))
     }
 
     fn path_dependency(&self, crate_name: &str) -> Option<CrateDependency> {
@@ -331,9 +339,13 @@ impl BuildRegistry {
 
 impl PackageDependency {
     pub fn new(crate_name: impl Into<String>, version: impl Into<String>) -> Self {
+        Self::with_version(crate_name, Some(version.into()))
+    }
+
+    pub fn with_version(crate_name: impl Into<String>, version: Option<String>) -> Self {
         Self {
             crate_name: crate_name.into(),
-            version: version.into(),
+            version,
         }
     }
 
@@ -341,14 +353,14 @@ impl PackageDependency {
         &self.crate_name
     }
 
-    pub fn version(&self) -> &str {
-        &self.version
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
     }
 }
 
 impl GeneratedRunner {
     pub fn write(plan: &BuildPlan, output_dir: impl AsRef<Path>) -> BuildResult<Self> {
-        write_runner_project(&plan.to_runner_project(), output_dir.as_ref())?;
+        write_runner_project(&plan.to_runner_project()?, output_dir.as_ref())?;
 
         Ok(Self {
             output_dir: output_dir.as_ref().to_path_buf(),
