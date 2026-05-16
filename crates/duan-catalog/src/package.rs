@@ -32,6 +32,12 @@ pub enum PackageItemKind {
     Observer(RegistrationDescriptor),
 }
 
+pub trait CatalogItem {
+    const ITEM_ID: &'static str;
+
+    fn catalog_item() -> PackageItemKind;
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ComponentDescriptor {
     id: ItemId,
