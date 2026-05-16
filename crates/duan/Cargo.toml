@@ -10,6 +10,6 @@ repository = "https://github.com/zoranner/duan-simulate"
 name = "duan"
 
 [dependencies]
-duan_runtime = { package = "duan-runtime", path = "../duan-core" }
+duan_runtime = { package = "duan-runtime", path = "../duan-runtime" }
 duan-catalog = { path = "../duan-catalog" }
 duan-macros = { path = "../duan-macros" }
