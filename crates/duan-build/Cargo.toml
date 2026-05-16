@@ -7,7 +7,6 @@ repository = "https://github.com/zoranner/duan-simulate"
 description = "Build planning facade for DUAN generated runner projects"
 
 [dependencies]
-duan-runner-generator = { path = "../duan-runner-generator" }
 duan-scenario = { path = "../duan-scenario" }
 
 [dev-dependencies]

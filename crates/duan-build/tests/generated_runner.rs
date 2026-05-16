@@ -74,6 +74,49 @@ fn generated_runner_writes_project_via_build_plan() {
 }
 
 #[test]
+fn generated_runner_writes_deterministic_project_files() {
+    let manifest = tiny_manifest();
+    let plan = BuildPlan::from_manifest(
+        &manifest,
+        "scenario/free-fall.duan",
+        BuildRegistry::new(
+            "duan-private",
+            "sparse+https://registry.example.test/api/v1/crates/",
+        ),
+    );
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+
+    GeneratedRunner::write(&plan, tempdir.path()).expect("write runner");
+    GeneratedRunner::write(&plan, tempdir.path()).expect("rewrite runner");
+
+    let cargo_toml =
+        fs::read_to_string(tempdir.path().join("Cargo.toml")).expect("read Cargo.toml");
+    assert_eq!(
+        cargo_toml,
+        r#"[package]
+name = "tiny-demo-runner"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+duan = { version = "0.1.0", registry = "duan-private" }
+duan-runner = { version = "0.1.0", registry = "duan-private" }
+duan-scenario = { version = "0.1.0", registry = "duan-private" }
+tiny-motion = { version = "0.1.0", registry = "duan-private" }
+"#
+    );
+
+    let config_toml =
+        fs::read_to_string(tempdir.path().join(".cargo/config.toml")).expect("read config");
+    assert_eq!(
+        config_toml,
+        r#"[registries.duan-private]
+index = "sparse+https://registry.example.test/api/v1/crates/"
+"#
+    );
+}
+
+#[test]
 fn generated_runner_uses_path_overrides_for_local_development() {
     let manifest = tiny_manifest();
     let mut path_overrides = BTreeMap::new();

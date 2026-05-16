@@ -1,5 +1,7 @@
 //! Build planning facade for generated runner projects.
 
+mod runner_project;
+
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -7,12 +9,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
-use duan_runner_generator::error::RunnerGeneratorError;
-use duan_runner_generator::model::{
-    CrateDependency, PackageInstall, RegistryConfig, RunnerProject,
-};
-use duan_runner_generator::writer::write_runner_project;
 use duan_scenario::Manifest;
+use runner_project::{
+    write_runner_project, CrateDependency, PackageInstall, RegistryConfig, RunnerProject,
+};
 
 pub type BuildResult<T> = std::result::Result<T, BuildError>;
 
@@ -20,7 +20,11 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
 #[derive(Debug)]
 pub enum BuildError {
-    GenerateRunner(RunnerGeneratorError),
+    InvalidRunnerProject(String),
+    WriteRunnerFile {
+        path: PathBuf,
+        source: io::Error,
+    },
     MissingRunnerManifest {
         runner_dir: PathBuf,
         manifest_path: PathBuf,
@@ -344,8 +348,7 @@ impl PackageDependency {
 
 impl GeneratedRunner {
     pub fn write(plan: &BuildPlan, output_dir: impl AsRef<Path>) -> BuildResult<Self> {
-        write_runner_project(&plan.to_runner_project(), output_dir.as_ref())
-            .map_err(BuildError::GenerateRunner)?;
+        write_runner_project(&plan.to_runner_project(), output_dir.as_ref())?;
 
         Ok(Self {
             output_dir: output_dir.as_ref().to_path_buf(),
@@ -385,7 +388,14 @@ fn to_kebab(value: &str) -> String {
 impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::GenerateRunner(source) => write!(f, "failed to generate runner: {source}"),
+            Self::InvalidRunnerProject(message) => {
+                write!(f, "invalid runner project model: {message}")
+            }
+            Self::WriteRunnerFile { path, source } => write!(
+                f,
+                "failed to write generated runner file {}: {source}",
+                path.display()
+            ),
             Self::MissingRunnerManifest {
                 runner_dir,
                 manifest_path,
@@ -412,9 +422,11 @@ impl fmt::Display for BuildError {
 impl std::error::Error for BuildError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::GenerateRunner(source) => Some(source),
+            Self::WriteRunnerFile { source, .. } => Some(source),
             Self::BuildRunnerStart { source, .. } => Some(source),
-            Self::MissingRunnerManifest { .. } | Self::BuildRunnerFailed { .. } => None,
+            Self::InvalidRunnerProject(_)
+            | Self::MissingRunnerManifest { .. }
+            | Self::BuildRunnerFailed { .. } => None,
         }
     }
 }
