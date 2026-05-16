@@ -39,7 +39,10 @@ pub struct Scenario {
 #[serde(deny_unknown_fields)]
 pub struct PackageDependency {
     pub id: String,
-    pub version: String,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
     #[serde(default)]
     pub registry: Option<String>,
     #[serde(default)]

@@ -9,6 +9,11 @@ fn loads_free_fall_example_manifest() {
 
     assert_eq!(manifest.scenario.id, "free_fall_demo");
     assert_eq!(manifest.packages.len(), 3);
+    assert_eq!(
+        manifest.packages[0].path.as_deref(),
+        Some("../../packages/free-fall/body")
+    );
+    assert_eq!(manifest.packages[0].version, None);
     assert_eq!(manifest.domains.len(), 1);
     assert_eq!(manifest.entities.len(), 2);
 
@@ -50,7 +55,7 @@ scenario:
 
 packages:
   - id: examples-motion
-    version: 0.1.0
+    path: /packages/motion
 
 domains:
   - type: examples-missing/domain
@@ -105,7 +110,41 @@ outputs:
         "{rendered}"
     );
     assert!(
+        rendered.contains("invalid package path `/packages/motion`"),
+        "{rendered}"
+    );
+    assert!(
         rendered.contains("invalid run/output path `/tmp/frames.jsonl`"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn reports_missing_version_for_registry_packages() {
+    let yaml = r#"
+scenario:
+  id: invalid_registry_demo
+  package: examples-motion
+
+packages:
+  - id: examples-motion
+
+domains:
+  - type: examples-motion/domain
+"#;
+
+    let err = load_yaml_str(yaml).expect_err("registry package without version should fail");
+    let ManifestError::Validation(errors) = err else {
+        panic!("expected validation errors, got {err:?}");
+    };
+
+    let rendered = errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        rendered.contains("missing package version at packages[0]"),
         "{rendered}"
     );
 }

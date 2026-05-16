@@ -54,6 +54,19 @@ fn validate_packages(manifest: &Manifest, errors: &mut Vec<ValidationError>) -> 
                 id: package.id.clone(),
             });
         }
+        if package.path.is_none()
+            && package
+                .version
+                .as_ref()
+                .is_none_or(|version| version.trim().is_empty())
+        {
+            errors.push(ValidationError::MissingPackageVersion {
+                location: format!("packages[{index}]"),
+            });
+        }
+        if let Some(path) = &package.path {
+            validate_package_path(&format!("packages[{index}].path"), path, errors);
+        }
         package_ids.insert(package.id.clone());
     }
 
@@ -178,7 +191,16 @@ fn validate_item_ref(
 
 fn validate_path(location: &str, path: &str, errors: &mut Vec<ValidationError>) {
     if !is_valid_relative_output_path(path) {
-        errors.push(ValidationError::InvalidPath {
+        errors.push(ValidationError::InvalidOutputPath {
+            location: location.to_string(),
+            path: path.to_string(),
+        });
+    }
+}
+
+fn validate_package_path(location: &str, path: &str, errors: &mut Vec<ValidationError>) {
+    if !is_valid_relative_package_path(path) {
+        errors.push(ValidationError::InvalidPackagePath {
             location: location.to_string(),
             path: path.to_string(),
         });
@@ -231,6 +253,24 @@ fn is_valid_relative_output_path(path: &str) -> bool {
 
     path.components()
         .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
+}
+
+fn is_valid_relative_package_path(path: &str) -> bool {
+    if path.trim().is_empty() {
+        return false;
+    }
+
+    let path = Path::new(path);
+    if path.is_absolute() {
+        return false;
+    }
+
+    path.components().all(|component| {
+        matches!(
+            component,
+            Component::Normal(_) | Component::CurDir | Component::ParentDir
+        )
+    })
 }
 
 #[cfg(test)]

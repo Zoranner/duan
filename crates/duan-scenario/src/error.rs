@@ -35,6 +35,12 @@ pub enum ValidationError {
     #[error("missing package dependency for `{item}` at {location}")]
     MissingPackageDependency { location: String, item: String },
 
+    #[error("missing package version at {location}; set version for registry packages or path for local packages")]
+    MissingPackageVersion { location: String },
+
     #[error("invalid run/output path `{path}` at {location}")]
-    InvalidPath { location: String, path: String },
+    InvalidOutputPath { location: String, path: String },
+
+    #[error("invalid package path `{path}` at {location}")]
+    InvalidPackagePath { location: String, path: String },
 }
