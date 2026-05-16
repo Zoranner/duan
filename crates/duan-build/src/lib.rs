@@ -1,5 +1,6 @@
 //! Build planning facade for generated runner projects.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
 use std::io;
@@ -41,6 +42,7 @@ pub struct BuildPlan {
     registry: BuildRegistry,
     scenario_path: PathBuf,
     package_dependencies: Vec<PackageDependency>,
+    dependency_paths: BTreeMap<String, PathBuf>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -103,7 +105,13 @@ impl BuildPlan {
             registry,
             scenario_path: scenario_path.into(),
             package_dependencies,
+            dependency_paths: BTreeMap::new(),
         }
+    }
+
+    pub fn with_dependency_paths(mut self, dependency_paths: BTreeMap<String, PathBuf>) -> Self {
+        self.dependency_paths = dependency_paths;
+        self
     }
 
     pub fn runner_crate_name(&self) -> &str {
@@ -128,17 +136,14 @@ impl BuildPlan {
 
     fn to_runner_project(&self) -> RunnerProject {
         let mut dependencies = vec![
-            CrateDependency::registry("duan", &self.version, self.registry.name()),
-            CrateDependency::registry("duan-scenario", &self.version, self.registry.name()),
+            self.framework_dependency("duan"),
+            self.framework_dependency("duan-runner"),
+            self.framework_dependency("duan-scenario"),
         ];
         let mut installs = Vec::new();
 
         for package in &self.package_dependencies {
-            dependencies.push(CrateDependency::registry(
-                package.crate_name.clone(),
-                package.version.clone(),
-                self.registry.name(),
-            ));
+            dependencies.push(self.package_dependency(package));
             installs.push(PackageInstall::new(package.crate_name.clone()));
         }
 
@@ -154,6 +159,33 @@ impl BuildPlan {
             installs,
         }
     }
+
+    fn framework_dependency(&self, crate_name: &str) -> CrateDependency {
+        self.path_dependency(crate_name).unwrap_or_else(|| {
+            CrateDependency::registry(crate_name, &self.version, self.registry.name())
+        })
+    }
+
+    fn package_dependency(&self, package: &PackageDependency) -> CrateDependency {
+        self.path_dependency(package.crate_name())
+            .unwrap_or_else(|| {
+                CrateDependency::registry(
+                    package.crate_name.clone(),
+                    package.version.clone(),
+                    self.registry.name(),
+                )
+            })
+    }
+
+    fn path_dependency(&self, crate_name: &str) -> Option<CrateDependency> {
+        self.dependency_paths
+            .get(crate_name)
+            .map(|path| CrateDependency::path(crate_name, cargo_path(path)))
+    }
+}
+
+fn cargo_path(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
 }
 
 impl BuildProfile {

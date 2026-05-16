@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -70,6 +71,41 @@ fn generated_runner_writes_project_via_build_plan() {
     assert!(main_rs.contains(
         "let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;"
     ));
+}
+
+#[test]
+fn generated_runner_uses_path_overrides_for_local_development() {
+    let manifest = tiny_manifest();
+    let mut path_overrides = BTreeMap::new();
+    path_overrides.insert("duan".to_string(), "../../packages/duan".into());
+    path_overrides.insert(
+        "duan-runner".to_string(),
+        "../../packages/duan-runner".into(),
+    );
+    path_overrides.insert(
+        "duan-scenario".to_string(),
+        "../../packages/duan-scenario".into(),
+    );
+    path_overrides.insert("tiny-motion".to_string(), "../packages/tiny-motion".into());
+    let plan = BuildPlan::from_manifest(
+        &manifest,
+        "scenarios/tiny.duan",
+        BuildRegistry::new(
+            "duan-private",
+            "sparse+https://registry.example.test/index/",
+        ),
+    )
+    .with_dependency_paths(path_overrides);
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+
+    GeneratedRunner::write(&plan, tempdir.path()).expect("write runner");
+
+    let cargo_toml =
+        fs::read_to_string(tempdir.path().join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(cargo_toml.contains("duan = { path = \"../../packages/duan\" }"));
+    assert!(cargo_toml.contains("duan-runner = { path = \"../../packages/duan-runner\" }"));
+    assert!(cargo_toml.contains("duan-scenario = { path = \"../../packages/duan-scenario\" }"));
+    assert!(cargo_toml.contains("tiny-motion = { path = \"../packages/tiny-motion\" }"));
 }
 
 #[test]
