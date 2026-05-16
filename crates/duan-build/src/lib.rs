@@ -128,7 +128,6 @@ impl BuildPlan {
     fn to_runner_project(&self) -> RunnerProject {
         let mut dependencies = vec![
             CrateDependency::registry("duan", &self.version, self.registry.name()),
-            CrateDependency::registry("duan-catalog", &self.version, self.registry.name()),
             CrateDependency::registry("duan-scenario", &self.version, self.registry.name()),
         ];
         let mut installs = Vec::new();
