@@ -2,8 +2,13 @@ use duan_catalog::{
     ComponentDescriptor, DomainFactory, EntityDescriptor, EntityFactory, FactoryRegistry, ItemId,
     Package, PackageError, PackageId, ReactionFactory, Registry, Schema,
 };
-use duan_runner::{run_scenario, RunStatus, Runner};
+use duan_runner::{run_scenario, RunStatus, Runner, RunnerError};
+use duan_runtime::{
+    component_set, domain_set, reality, Domain, DomainContext, Entity, World, WorldBuilder,
+};
 use duan_scenario::load_yaml_str;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn id(value: &str) -> ItemId {
     ItemId::new(value).unwrap()
@@ -46,6 +51,14 @@ impl DomainFactory for StubDomainFactory {
     fn describe(&self) -> String {
         "stub domain".to_owned()
     }
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        _options: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<WorldBuilder> {
+        Ok(builder.domain(CountingDomain {}))
+    }
 }
 
 #[derive(Debug)]
@@ -59,6 +72,14 @@ impl ReactionFactory for StubReactionFactory {
     fn describe(&self) -> String {
         "stub reaction".to_owned()
     }
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        _options: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<WorldBuilder> {
+        Ok(builder)
+    }
 }
 
 #[derive(Debug)]
@@ -71,6 +92,41 @@ impl EntityFactory for StubEntityFactory {
 
     fn describe(&self) -> String {
         "stub entity".to_owned()
+    }
+
+    fn spawn(
+        &self,
+        world: &mut World,
+        _components: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<()> {
+        world.spawn::<Body>();
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct Position;
+reality!(Position);
+
+struct Body;
+
+impl Entity for Body {
+    fn bundle() -> impl duan_runtime::ComponentBundle + Send + 'static {
+        (Position,)
+    }
+}
+
+struct CountingDomain {}
+
+static COUNTING_DOMAIN_STEPS: AtomicU64 = AtomicU64::new(0);
+
+impl Domain for CountingDomain {
+    type Writes = component_set!(Position);
+    type Reads = component_set!();
+    type After = domain_set!();
+
+    fn compute(&mut self, _ctx: &mut DomainContext<Self>, _delta_time: f64) {
+        COUNTING_DOMAIN_STEPS.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -138,7 +194,9 @@ domains:
     )
     .unwrap();
 
-    let error = runner.run(&manifest).unwrap_err();
+    let RunnerError::Package(error) = runner.run(&manifest).unwrap_err() else {
+        panic!("expected package error");
+    };
 
     assert_eq!(
         error,
@@ -171,7 +229,9 @@ entities:
     )
     .unwrap();
 
-    let error = runner.run(&manifest).unwrap_err();
+    let RunnerError::Package(error) = runner.run(&manifest).unwrap_err() else {
+        panic!("expected package error");
+    };
 
     assert_eq!(
         error,
@@ -219,9 +279,12 @@ entities:
         .unwrap()
         .with_entity(StubEntityFactory)
         .unwrap();
-    let error = runner
+    let RunnerError::Package(error) = runner
         .plan_for_execution(&manifest, &factories)
-        .expect_err("execution preflight should require all declared factories");
+        .expect_err("execution preflight should require all declared factories")
+    else {
+        panic!("expected package error");
+    };
     assert_eq!(
         error,
         PackageError::MissingFactory {
@@ -236,4 +299,47 @@ entities:
         .plan_for_execution(&manifest, &factories)
         .expect("all declared factories are registered");
     assert_eq!(executable_plan.factory_bindings().len(), 3);
+}
+
+#[test]
+fn runner_executes_runtime_steps_with_registered_factories() {
+    COUNTING_DOMAIN_STEPS.store(0, Ordering::SeqCst);
+    let runner = Runner::new(tiny_registry());
+    let manifest = load_yaml_str(
+        r#"
+scenario:
+  id: executable_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: 0.1.0
+
+domains:
+  - type: tiny-motion/kinematics
+
+entities:
+  - id: body
+    type: tiny-motion/body
+
+run:
+  delta_time: 0.25
+  steps: 4
+"#,
+    )
+    .unwrap();
+    let factories = FactoryRegistry::new()
+        .with_domain(StubDomainFactory)
+        .unwrap()
+        .with_entity(StubEntityFactory)
+        .unwrap();
+
+    let report = runner
+        .run_with_factories(&manifest, &factories)
+        .expect("registered factories should execute runtime world");
+
+    assert_eq!(report.status, RunStatus::Executed);
+    assert_eq!(report.executed_steps, 4);
+    assert_eq!(report.simulated_time, 1.0);
+    assert_eq!(COUNTING_DOMAIN_STEPS.load(Ordering::SeqCst), 4);
 }
