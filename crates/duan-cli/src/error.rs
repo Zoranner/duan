@@ -37,6 +37,17 @@ pub enum CliError {
     },
 
     #[error(
+        "failed to run generated runner in directory `{}` for scenario `{}`: {source}",
+        runner_dir.display(),
+        scenario.display()
+    )]
+    RunRunner {
+        runner_dir: PathBuf,
+        scenario: PathBuf,
+        source: Box<duan_build::BuildError>,
+    },
+
+    #[error(
         "invalid delivery path for scenario `{}`, runner `{}`, out dir `{}`: {detail}",
         scenario.display(),
         runner.display(),
@@ -61,13 +72,4 @@ pub enum CliError {
         out_dir: PathBuf,
         source: io::Error,
     },
-
-    #[error("not implemented: {command}")]
-    NotImplemented { command: &'static str },
-}
-
-impl CliError {
-    pub fn not_implemented(command: &'static str) -> Self {
-        Self::NotImplemented { command }
-    }
 }

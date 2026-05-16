@@ -75,7 +75,11 @@ fn runner_generate_writes_project_without_building_it() {
     let main_rs = fs::read_to_string(out_dir.join("src/main.rs")).expect("read main.rs");
     assert!(main_rs.contains("let scenario = duan_scenario::load_from_path(&scenario_path)?;"));
     assert!(main_rs.contains("let registry = duan::catalog::Registry::new()"));
-    assert!(main_rs.contains("let report = duan_runner::Runner::new(registry).run(&scenario)?;"));
+    assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
+    assert!(main_rs.contains("example_freefall_physics::register_factories(factories)?;"));
+    assert!(main_rs.contains(
+        "let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;"
+    ));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));
 }
@@ -276,13 +280,25 @@ fn deliver_error_mentions_scenario_runner_and_out_paths() {
 }
 
 #[test]
-fn run_is_explicitly_not_implemented_and_fails() {
-    let output = duan().args(["run"]).output().expect("run duan run");
+fn run_requires_generated_runner_manifest() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let runner_dir = tempdir.path().join("missing-runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    fs::write(&scenario, "scenario: demo").expect("write scenario");
+    let runner_arg = runner_dir.to_string_lossy().into_owned();
+    let scenario_arg = scenario.to_string_lossy().into_owned();
+
+    let output = duan()
+        .args(["run", &runner_arg, &scenario_arg])
+        .output()
+        .expect("run duan run");
 
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains(
-        "not implemented: run runner execution is not implemented yet; use runner build and deliver"
-    ));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("failed to run generated runner"));
+    assert!(stderr.contains(&runner_arg));
+    assert!(stderr.contains(&scenario_arg));
+    assert!(stderr.contains("Cargo.toml"));
 }
 
 fn write_free_fall_body_cache(package_dir: &std::path::Path) {

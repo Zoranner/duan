@@ -34,7 +34,7 @@ enum Commands {
         #[command(subcommand)]
         command: PackageCommand,
     },
-    Run,
+    Run(RunArgs),
     Deliver(DeliverArgs),
 }
 
@@ -93,6 +93,16 @@ struct DeliverArgs {
 }
 
 #[derive(Debug, Args)]
+struct RunArgs {
+    runner_dir: PathBuf,
+
+    scenario: PathBuf,
+
+    #[arg(long)]
+    release: bool,
+}
+
+#[derive(Debug, Args)]
 struct PackageInspectArgs {
     path: PathBuf,
 }
@@ -107,9 +117,7 @@ pub fn run(cli: Cli) -> Result<()> {
         Some(Commands::Scenario { command }) => run_scenario(command),
         Some(Commands::Runner { command }) => run_runner(command),
         Some(Commands::Package { command }) => run_package(command),
-        Some(Commands::Run) => Err(CliError::not_implemented(
-            "run runner execution is not implemented yet; use runner build and deliver",
-        )),
+        Some(Commands::Run(args)) => run_generated_runner(args),
         Some(Commands::Deliver(args)) => run_deliver(args),
         None => Ok(()),
     }
@@ -169,6 +177,31 @@ fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {
 fn run_deliver(args: DeliverArgs) -> Result<()> {
     deliver_runner(&args.scenario, &args.runner, &args.out)?;
     println!("delivered: {}", args.out.display());
+    Ok(())
+}
+
+fn run_generated_runner(args: RunArgs) -> Result<()> {
+    let profile = BuildProfile::from_release_flag(args.release);
+    let plan =
+        RunnerBuildPlan::new(&args.runner_dir, profile).map_err(|source| CliError::RunRunner {
+            runner_dir: args.runner_dir.clone(),
+            scenario: args.scenario.clone(),
+            source: Box::new(source),
+        })?;
+    BuildRunnerCommand::new(plan)
+        .run_scenario(&args.scenario)
+        .run()
+        .map_err(|source| CliError::RunRunner {
+            runner_dir: args.runner_dir.clone(),
+            scenario: args.scenario.clone(),
+            source: Box::new(source),
+        })?;
+
+    println!(
+        "ran: {} {}",
+        args.runner_dir.display(),
+        args.scenario.display()
+    );
     Ok(())
 }
 
