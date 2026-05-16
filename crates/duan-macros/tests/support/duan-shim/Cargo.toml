@@ -9,4 +9,4 @@ name = "duan"
 
 [dependencies]
 duan_catalog = { package = "duan-catalog", path = "../../../../duan-catalog" }
-duan_runtime = { package = "duan-runtime", path = "../../../../duan-core" }
+duan_runtime = { package = "duan-runtime", path = "../../../../duan-runtime" }
