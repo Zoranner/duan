@@ -31,11 +31,11 @@
 //! # 快速开始
 //!
 //! ```rust,ignore
-//! use duan::prelude::*;
+//! use duan::{ComponentBundle, Domain, DomainContext, Entity, Event, Observer, World};
 //!
 //! #[derive(Clone, Default)]
 //! struct Position { pub x: f64, pub y: f64 }
-//! reality!(Position);
+//! duan::reality!(Position);
 //!
 //! struct Ball;
 //! impl Entity for Ball {
@@ -105,7 +105,7 @@
 //!
 //! # 导入路径
 //!
-//! - **日常开发**：`use duan::prelude::*`（覆盖 80% 场景）
+//! - **手写 runtime 示例**：显式从 `duan::` 导入需要的类型和 trait，宏使用 `duan::...` 根路径
 //! - **高级场景**：直接从 `duan::` 导入定时器、日志、快照等类型
 //! - **专家级**：通过 `duan::diagnostics::*`、`duan::storage::*` 访问内部细节
 

@@ -19,7 +19,7 @@
 ## 最小流程
 
 ```rust
-use duan::prelude::*;
+use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
 
 #[derive(Clone, Default)]
 struct Position {

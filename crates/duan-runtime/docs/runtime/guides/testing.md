@@ -5,7 +5,7 @@
 ## 最小测试结构
 
 ```rust
-use duan::prelude::*;
+use duan::{ComponentBundle, Domain, DomainContext, Entity, EntityContext, World};
 
 #[derive(Clone, Debug, PartialEq)]
 struct IntentValue(u32);
@@ -65,6 +65,8 @@ fn domain_sees_same_frame_intent_from_entity_phase() {
 
 ```rust
 use std::sync::{Arc, Mutex};
+
+use duan::{EntityId, Event, Observer, World};
 
 struct HitEvent {
     target: EntityId,

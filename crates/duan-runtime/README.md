@@ -26,18 +26,18 @@ DUAN 适合用作体系仿真、任务推演、调度仿真、规则驱动性能
 duan = { package = "duan-runtime", version = "0.1" }
 ```
 
-当前运行时 Cargo package name 是 `duan-runtime`。上面的写法通过 dependency alias 继续把 library crate/import 暴露为 `duan`，因此示例代码仍使用 `use duan::prelude::*;`。未来 facade `duan` 将作为外层平台入口，承载 package、scenario project、runner 和 editor 等平台能力。
+当前运行时 Cargo package name 是 `duan-runtime`。上面的写法通过 dependency alias 继续把 library crate/import 暴露为 `duan`，因此手写 runtime 示例仍可使用 `duan::...` 根路径。未来 facade `duan` 将作为外层平台入口，承载 package、scenario project、runner 和 editor 等平台能力。
 
-日常开发推荐导入 prelude：
+手写 runtime 示例推荐显式导入需要的类型和 trait；宏继续使用 `duan::...` 根路径：
 
 ```rust
-use duan::prelude::*;
+use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
 ```
 
 最小示例：
 
 ```rust
-use duan::prelude::*;
+use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
 
 #[derive(Clone, Default)]
 struct Position {

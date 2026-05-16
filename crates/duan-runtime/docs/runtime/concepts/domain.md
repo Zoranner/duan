@@ -18,7 +18,7 @@
 域需要实现 `Domain` trait：
 
 ```rust
-use duan::prelude::*;
+use duan::{Domain, DomainContext};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Position {
@@ -101,6 +101,8 @@ impl Domain for CollisionDomain {
 域可以通过 `ctx.emit(event)` 发出事件。事件在域阶段结束后分发：
 
 ```rust
+use duan::{EntityId, Event};
+
 struct HitEvent {
     target: EntityId,
 }
@@ -135,6 +137,8 @@ let mut world = World::builder()
 大型项目推荐把一个子系统封装为 `install` 函数：
 
 ```rust
+use duan::WorldBuilder;
+
 pub fn install(builder: WorldBuilder) -> WorldBuilder {
     builder
         .domain(MotionDomain)

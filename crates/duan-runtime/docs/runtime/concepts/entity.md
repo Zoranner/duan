@@ -19,7 +19,7 @@
 最小实体只需要实现 `bundle()`：
 
 ```rust
-use duan::prelude::*;
+use duan::{ComponentBundle, Entity, World};
 
 #[derive(Clone)]
 struct Position {
@@ -57,6 +57,8 @@ let ship = world.spawn::<Ship>();
 示例：
 
 ```rust
+use duan::EntityContext;
+
 #[derive(Clone)]
 struct DesiredSpeed(f64);
 duan::intent!(DesiredSpeed);

@@ -19,7 +19,7 @@
 组件应先按语义分层：
 
 ```rust
-use duan::prelude::*;
+use duan::{Domain, DomainContext};
 
 #[derive(Clone, Debug, PartialEq)]
 struct DesiredHeading {
@@ -85,6 +85,8 @@ impl Domain for MotionDomain {
 事件用于表达计算结果，而不是隐藏状态修改：
 
 ```rust
+use duan::{EntityId, Event};
+
 struct OutOfBoundsEvent {
     entity: EntityId,
 }
@@ -123,6 +125,8 @@ impl Domain for BoundaryDomain {
 Reaction 用于响应事件并产生副作用；Observer 用于只读记录、统计和测试采集。
 
 ```rust
+use duan::{Observer, World};
+
 struct LogOutOfBounds;
 
 impl Observer<OutOfBoundsEvent> for LogOutOfBounds {
@@ -145,6 +149,8 @@ let world = World::builder()
 推荐每个子系统暴露一个 `install` 函数：
 
 ```rust
+use duan::WorldBuilder;
+
 pub fn install(builder: WorldBuilder) -> WorldBuilder {
     builder
         .domain(MotionDomain)
