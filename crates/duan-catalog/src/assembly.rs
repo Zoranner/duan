@@ -216,15 +216,5 @@ fn expect_item(
 }
 
 fn configured_or_type_id(configured: Option<&str>, type_id: &str) -> PackageResult<ItemId> {
-    let Some(configured) = configured else {
-        return ItemId::new(type_id.to_owned());
-    };
-    if configured.contains('/') {
-        return ItemId::new(configured.to_owned());
-    }
-
-    let Some((package_id, _local_name)) = type_id.split_once('/') else {
-        return ItemId::new(configured.to_owned());
-    };
-    ItemId::new(format!("{package_id}/{configured}"))
+    ItemId::factory_or_type_id(configured, type_id)
 }

@@ -8,6 +8,7 @@ pub mod registry;
 pub mod schema;
 
 pub use assembly::{AssemblyFactoryBinding, AssemblyFactoryKind, AssemblyPlan, AssemblyStep};
+pub use duan_scenario::Value;
 pub use error::{PackageError, PackageResult};
 pub use factory::{
     DomainFactory, EntityFactory, FactoryRegistry, ObserverFactory, ReactionFactory,

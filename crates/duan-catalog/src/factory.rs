@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use duan_runtime::{World, WorldBuilder};
 use duan_scenario::Value;
 
 use crate::{ItemId, PackageError, PackageResult};
@@ -14,24 +15,44 @@ pub trait EntityFactory {
     fn item_id(&self) -> &'static str;
 
     fn describe(&self) -> String;
+
+    fn spawn(&self, world: &mut World, components: &BTreeMap<String, Value>) -> PackageResult<()>;
 }
 
 pub trait DomainFactory {
     fn item_id(&self) -> &'static str;
 
     fn describe(&self) -> String;
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        options: &BTreeMap<String, Value>,
+    ) -> PackageResult<WorldBuilder>;
 }
 
 pub trait ReactionFactory {
     fn item_id(&self) -> &'static str;
 
     fn describe(&self) -> String;
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        options: &BTreeMap<String, Value>,
+    ) -> PackageResult<WorldBuilder>;
 }
 
 pub trait ObserverFactory {
     fn item_id(&self) -> &'static str;
 
     fn describe(&self) -> String;
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        options: &BTreeMap<String, Value>,
+    ) -> PackageResult<WorldBuilder>;
 }
 
 #[derive(Default)]

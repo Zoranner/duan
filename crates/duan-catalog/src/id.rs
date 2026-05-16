@@ -38,6 +38,20 @@ impl ItemId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub fn factory_or_type_id(configured: Option<&str>, type_id: &str) -> PackageResult<Self> {
+        let Some(configured) = configured else {
+            return Self::new(type_id.to_owned());
+        };
+        if configured.contains('/') {
+            return Self::new(configured.to_owned());
+        }
+
+        let Some((package_id, _local_name)) = type_id.split_once('/') else {
+            return Self::new(configured.to_owned());
+        };
+        Self::new(format!("{package_id}/{configured}"))
+    }
 }
 
 impl VersionReqText {

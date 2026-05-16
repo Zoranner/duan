@@ -67,6 +67,10 @@ pub enum PackageError {
         item_id: ItemId,
         expected_kind: &'static str,
     },
+    InvalidScenarioValue {
+        location: String,
+        expected: &'static str,
+    },
 }
 
 impl PackageError {
@@ -171,6 +175,9 @@ impl fmt::Display for PackageError {
                 f,
                 "missing {expected_kind} factory `{item_id}` at {location}"
             ),
+            Self::InvalidScenarioValue { location, expected } => {
+                write!(f, "invalid scenario value at {location}, expected {expected}")
+            }
         }
     }
 }

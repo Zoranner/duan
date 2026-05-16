@@ -3,7 +3,9 @@ use duan_catalog::{
     DomainFactory, EntityDescriptor, EntityFactory, FactoryRegistry, ItemId, Package, PackageError,
     PackageId, ReactionFactory, Registry, Schema,
 };
+use duan_runtime::{World, WorldBuilder};
 use duan_scenario::load_yaml_str;
+use std::collections::BTreeMap;
 
 fn id(value: &str) -> ItemId {
     ItemId::new(value).unwrap()
@@ -73,6 +75,14 @@ impl DomainFactory for StubDomainFactory {
     fn describe(&self) -> String {
         "stub domain".to_owned()
     }
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        _options: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<WorldBuilder> {
+        Ok(builder)
+    }
 }
 
 #[derive(Debug)]
@@ -86,6 +96,14 @@ impl ReactionFactory for StubReactionFactory {
     fn describe(&self) -> String {
         "stub reaction".to_owned()
     }
+
+    fn install(
+        &self,
+        builder: WorldBuilder,
+        _options: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<WorldBuilder> {
+        Ok(builder)
+    }
 }
 
 #[derive(Debug)]
@@ -98,6 +116,14 @@ impl EntityFactory for StubEntityFactory {
 
     fn describe(&self) -> String {
         "stub entity".to_owned()
+    }
+
+    fn spawn(
+        &self,
+        _world: &mut World,
+        _components: &BTreeMap<String, duan_scenario::Value>,
+    ) -> duan_catalog::PackageResult<()> {
+        Ok(())
     }
 }
 
