@@ -82,8 +82,8 @@ println!("ball.y = {:.3}", position.y);
 运行 runtime crate 内部示例：
 
 ```powershell
-cargo run --manifest-path packages/duan-core/examples/free_fall/Cargo.toml
-cargo run --manifest-path packages/duan-core/examples/naval_combat/Cargo.toml
+cargo run --manifest-path packages/duan-runtime/examples/free_fall/Cargo.toml
+cargo run --manifest-path packages/duan-runtime/examples/naval_combat/Cargo.toml
 ```
 
 这些示例用于展示运行时 crate 的 API 和执行契约，不是外层平台的 scenario project。
