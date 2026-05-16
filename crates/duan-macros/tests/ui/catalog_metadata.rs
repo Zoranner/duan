@@ -49,7 +49,7 @@ impl duan::Reaction<Collision> for BounceReaction {
 }
 
 fn main() {
-    let package = duan_catalog::collect_package!();
+    let package = duan::catalog::collect_package!();
     let item_ids: Vec<_> = package
         .items()
         .iter()
@@ -77,7 +77,7 @@ fn main() {
 
     let event = Collision::catalog_item();
     let event = match event {
-        duan_catalog::PackageItemKind::Event(event) => event,
+        duan::catalog::PackageItemKind::Event(event) => event,
         other => panic!("expected event, got {other:?}"),
     };
     assert_eq!(event.label_text(), Some("Collision"));

@@ -147,15 +147,15 @@ fn expand_component_tokens(
         impl #name {
             pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-            pub fn schema() -> ::duan_catalog::Schema {
-                ::duan_catalog::Schema::new()
+            pub fn schema() -> ::duan::catalog::Schema {
+                ::duan::catalog::Schema::new()
                     #(#fields)*
             }
 
-            pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
-                ::duan_catalog::PackageItemKind::component(
-                    ::duan_catalog::ComponentDescriptor::new(
-                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id"),
+            pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                ::duan::catalog::PackageItemKind::component(
+                    ::duan::catalog::ComponentDescriptor::new(
+                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id"),
                         Self::schema(),
                     )
                     #(#display)*
@@ -164,7 +164,7 @@ fn expand_component_tokens(
         }
 
         #component_impl
-        ::duan_catalog::submit_item!(#name::catalog_item);
+        ::duan::catalog::submit_item!(#name::catalog_item);
     })
 }
 
@@ -185,10 +185,10 @@ fn expand_event_tokens(
         impl #name {
             pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-            pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
-                ::duan_catalog::PackageItemKind::event(
-                    ::duan_catalog::EventDescriptor::new(
-                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+            pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                ::duan::catalog::PackageItemKind::event(
+                    ::duan::catalog::EventDescriptor::new(
+                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
                     #(#display)*
                 )
@@ -201,7 +201,7 @@ fn expand_event_tokens(
             }
         }
 
-        ::duan_catalog::submit_item!(#name::catalog_item);
+        ::duan::catalog::submit_item!(#name::catalog_item);
     })
 }
 
@@ -220,18 +220,18 @@ fn expand_entity(args: TokenStream2, input: ItemImpl) -> MacroOutput {
             impl #ty {
                 pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
-                    let descriptor = ::duan_catalog::EntityDescriptor::new(
-                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                    let descriptor = ::duan::catalog::EntityDescriptor::new(
+                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
                     #(.component(#component_ids))*
                     #(#display)*;
 
-                    ::duan_catalog::PackageItemKind::entity(descriptor)
+                    ::duan::catalog::PackageItemKind::entity(descriptor)
                 }
             }
 
-            ::duan_catalog::submit_item!(#name::catalog_item);
+            ::duan::catalog::submit_item!(#name::catalog_item);
         })
     })())
 }
@@ -259,20 +259,20 @@ fn expand_domain(args: TokenStream2, mut input: ItemImpl) -> MacroOutput {
             impl #ty {
                 pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
-                    let descriptor = ::duan_catalog::RegistrationDescriptor::new(
-                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                    let descriptor = ::duan::catalog::RegistrationDescriptor::new(
+                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
                     #(.write(#write_ids))*
                     #(.read(#read_ids))*
                     #(.after_dependency(#after_ids))*
                     #(#display)*;
 
-                    ::duan_catalog::PackageItemKind::domain(descriptor)
+                    ::duan::catalog::PackageItemKind::domain(descriptor)
                 }
             }
 
-            ::duan_catalog::submit_item!(#name::catalog_item);
+            ::duan::catalog::submit_item!(#name::catalog_item);
         })
     })())
 }
@@ -313,18 +313,18 @@ fn expand_handler(args: TokenStream2, input: ItemImpl, kind: HandlerKind) -> Mac
             impl #ty {
                 pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan_catalog::PackageItemKind {
-                    let descriptor = ::duan_catalog::RegistrationDescriptor::new(
-                        ::duan_catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                    let descriptor = ::duan::catalog::RegistrationDescriptor::new(
+                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
                     )
                     #event_dependency
                     #(#display)*;
 
-                    ::duan_catalog::PackageItemKind::#constructor(descriptor)
+                    ::duan::catalog::PackageItemKind::#constructor(descriptor)
                 }
             }
 
-            ::duan_catalog::submit_item!(#name::catalog_item);
+            ::duan::catalog::submit_item!(#name::catalog_item);
         })
     })())
 }
@@ -432,10 +432,10 @@ fn component_schema_fields(data: &Data) -> Result<Vec<TokenStream2>> {
             }
             if let Some((min, max)) = args.range {
                 metadata
-                    .push(quote! { .range(::duan_catalog::Range::new(Some(#min), Some(#max))) });
+                    .push(quote! { .range(::duan::catalog::Range::new(Some(#min), Some(#max))) });
             }
             if let Some(unit) = args.unit {
-                metadata.push(quote! { .unit(::duan_catalog::Unit::new(#unit)) });
+                metadata.push(quote! { .unit(::duan::catalog::Unit::new(#unit)) });
             }
 
             let mut display = Vec::new();
@@ -449,12 +449,13 @@ fn component_schema_fields(data: &Data) -> Result<Vec<TokenStream2>> {
                 display.push(quote! { .order(#order) });
             }
             if !display.is_empty() {
-                metadata
-                    .push(quote! { .display(::duan_catalog::DisplayMetadata::new() #(#display)*) });
+                metadata.push(
+                    quote! { .display(::duan::catalog::DisplayMetadata::new() #(#display)*) },
+                );
             }
 
             Ok(quote! {
-                .field(#name, ::duan_catalog::FieldSchema::new(#kind) #(#metadata)*)
+                .field(#name, ::duan::catalog::FieldSchema::new(#kind) #(#metadata)*)
             })
         })
         .collect()
@@ -528,7 +529,7 @@ fn parse_field_args(attrs: &[Attribute]) -> Result<FieldArgs> {
 
 fn primitive_kind(ty: &Type) -> Result<TokenStream2> {
     if type_is_ident(ty, "bool") {
-        Ok(quote! { ::duan_catalog::PrimitiveKind::Bool })
+        Ok(quote! { ::duan::catalog::PrimitiveKind::Bool })
     } else if type_is_ident(ty, "i64")
         || type_is_ident(ty, "i32")
         || type_is_ident(ty, "i16")
@@ -540,11 +541,11 @@ fn primitive_kind(ty: &Type) -> Result<TokenStream2> {
         || type_is_ident(ty, "u8")
         || type_is_ident(ty, "usize")
     {
-        Ok(quote! { ::duan_catalog::PrimitiveKind::Integer })
+        Ok(quote! { ::duan::catalog::PrimitiveKind::Integer })
     } else if type_is_ident(ty, "f64") || type_is_ident(ty, "f32") {
-        Ok(quote! { ::duan_catalog::PrimitiveKind::Float })
+        Ok(quote! { ::duan::catalog::PrimitiveKind::Float })
     } else if type_is_ident(ty, "String") || type_is_ident(ty, "str") {
-        Ok(quote! { ::duan_catalog::PrimitiveKind::Text })
+        Ok(quote! { ::duan::catalog::PrimitiveKind::Text })
     } else {
         Err(Error::new_spanned(
             ty,
@@ -555,11 +556,11 @@ fn primitive_kind(ty: &Type) -> Result<TokenStream2> {
 
 fn default_value(value: DefaultValue) -> TokenStream2 {
     match value {
-        DefaultValue::Bool(value) => quote! { ::duan_catalog::PrimitiveValue::Bool(#value) },
-        DefaultValue::Integer(value) => quote! { ::duan_catalog::PrimitiveValue::Integer(#value) },
-        DefaultValue::Float(value) => quote! { ::duan_catalog::PrimitiveValue::Float(#value) },
+        DefaultValue::Bool(value) => quote! { ::duan::catalog::PrimitiveValue::Bool(#value) },
+        DefaultValue::Integer(value) => quote! { ::duan::catalog::PrimitiveValue::Integer(#value) },
+        DefaultValue::Float(value) => quote! { ::duan::catalog::PrimitiveValue::Float(#value) },
         DefaultValue::Text(value) => {
-            quote! { ::duan_catalog::PrimitiveValue::Text(#value.to_owned()) }
+            quote! { ::duan::catalog::PrimitiveValue::Text(#value.to_owned()) }
         }
     }
 }
@@ -620,7 +621,7 @@ fn ensure_assoc_type(input: &mut ItemImpl, name: &str, ty: TokenStream2) {
 fn item_id_for_path(path: &Path) -> TokenStream2 {
     let path = path.to_token_stream();
     quote! {
-        ::duan_catalog::ItemId::new(<#path>::ITEM_ID).expect("valid item id")
+        ::duan::catalog::ItemId::new(<#path>::ITEM_ID).expect("valid item id")
     }
 }
 

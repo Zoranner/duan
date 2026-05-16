@@ -15,6 +15,5 @@ quote = "1"
 syn = { version = "2", features = ["full"] }
 
 [dev-dependencies]
-duan = { package = "duan-runtime", path = "../duan-core" }
-duan-catalog = { path = "../duan-catalog" }
+duan = { path = "tests/support/duan-shim" }
 trybuild = "1"
