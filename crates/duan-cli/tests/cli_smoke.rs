@@ -85,6 +85,110 @@ fn runner_generate_writes_project_without_building_it() {
 }
 
 #[test]
+fn runner_generate_can_write_local_path_runner() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let out_arg = out_dir.to_string_lossy().into_owned();
+    let scenario = workspace_path("examples/scenarios/free-fall/scenario.duan");
+    let scenario_arg = scenario.to_string_lossy().into_owned();
+    let local_root = workspace_path(".");
+    let local_root_arg = local_root.to_string_lossy().into_owned();
+
+    let output = duan()
+        .args([
+            "runner",
+            "generate",
+            &scenario_arg,
+            "--out",
+            &out_arg,
+            "--local-root",
+            &local_root_arg,
+        ])
+        .output()
+        .expect("run duan runner generate");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(cargo_toml.contains("duan = { path = "));
+    assert!(cargo_toml.contains("packages/duan"));
+    assert!(cargo_toml.contains("duan-runner = { path = "));
+    assert!(cargo_toml.contains("packages/duan-runner"));
+    assert!(cargo_toml.contains("duan-scenario = { path = "));
+    assert!(cargo_toml.contains("packages/duan-scenario"));
+    assert!(cargo_toml.contains("example-freefall-physics = { path = "));
+    assert!(cargo_toml.contains("examples/packages/free-fall/body"));
+}
+
+#[test]
+fn runner_generate_local_root_rejects_missing_dependencies() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let out_arg = out_dir.to_string_lossy().into_owned();
+    let scenario = workspace_path("examples/scenarios/free-fall/scenario.duan");
+    let scenario_arg = scenario.to_string_lossy().into_owned();
+
+    let output = duan()
+        .args([
+            "runner",
+            "generate",
+            &scenario_arg,
+            "--out",
+            &out_arg,
+            "--local-root",
+            &out_arg,
+        ])
+        .output()
+        .expect("run duan runner generate");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("does not contain required crate"));
+    assert!(stderr.contains("duan"));
+}
+
+#[test]
+fn runner_generate_uses_default_output_under_scenario_directory() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let scenario = tempdir.path().join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: 0.1.0
+"#,
+    )
+    .expect("write scenario");
+    let scenario_arg = scenario.to_string_lossy().into_owned();
+
+    let output = duan()
+        .args(["runner", "generate", &scenario_arg])
+        .output()
+        .expect("run duan runner generate");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let default_out = tempdir.path().join(".duan/build/runner");
+    assert!(default_out.join("Cargo.toml").is_file());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("generated: "));
+    assert!(stdout.contains(".duan"));
+    assert!(stdout.contains("runner"));
+}
+
+#[test]
 fn package_inspect_reads_metadata_from_directory() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     write_free_fall_body_cache(tempdir.path());
