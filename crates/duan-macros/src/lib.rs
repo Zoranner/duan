@@ -153,10 +153,18 @@ fn expand_component_tokens(
             }
 
             pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                <Self as ::duan::catalog::CatalogItem>::catalog_item()
+            }
+        }
+
+        impl ::duan::catalog::CatalogItem for #name {
+            const ITEM_ID: &'static str = #name::ITEM_ID;
+
+            fn catalog_item() -> ::duan::catalog::PackageItemKind {
                 ::duan::catalog::PackageItemKind::component(
                     ::duan::catalog::ComponentDescriptor::new(
                         ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id"),
-                        Self::schema(),
+                        #name::schema(),
                     )
                     #(#display)*
                 )
@@ -186,6 +194,14 @@ fn expand_event_tokens(
             pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
             pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                <Self as ::duan::catalog::CatalogItem>::catalog_item()
+            }
+        }
+
+        impl ::duan::catalog::CatalogItem for #name {
+            const ITEM_ID: &'static str = #name::ITEM_ID;
+
+            fn catalog_item() -> ::duan::catalog::PackageItemKind {
                 ::duan::catalog::PackageItemKind::event(
                     ::duan::catalog::EventDescriptor::new(
                         ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
@@ -217,15 +233,23 @@ fn expand_entity(args: TokenStream2, input: ItemImpl) -> MacroOutput {
         Ok(quote! {
             #input
 
-            impl #ty {
-                pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
+        impl #ty {
+            pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
-                    let descriptor = ::duan::catalog::EntityDescriptor::new(
-                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
-                    )
-                    #(.component(#component_ids))*
-                    #(#display)*;
+            pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                <Self as ::duan::catalog::CatalogItem>::catalog_item()
+            }
+        }
+
+        impl ::duan::catalog::CatalogItem for #ty {
+            const ITEM_ID: &'static str = #ty::ITEM_ID;
+
+            fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                let descriptor = ::duan::catalog::EntityDescriptor::new(
+                    ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                )
+                #(.component(#component_ids))*
+                #(#display)*;
 
                     ::duan::catalog::PackageItemKind::entity(descriptor)
                 }
@@ -256,15 +280,23 @@ fn expand_domain(args: TokenStream2, mut input: ItemImpl) -> MacroOutput {
         Ok(quote! {
             #input
 
-            impl #ty {
-                pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
+        impl #ty {
+            pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
-                    let descriptor = ::duan::catalog::RegistrationDescriptor::new(
-                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
-                    )
-                    #(.write(#write_ids))*
-                    #(.read(#read_ids))*
+            pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                <Self as ::duan::catalog::CatalogItem>::catalog_item()
+            }
+        }
+
+        impl ::duan::catalog::CatalogItem for #ty {
+            const ITEM_ID: &'static str = #ty::ITEM_ID;
+
+            fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                let descriptor = ::duan::catalog::RegistrationDescriptor::new(
+                    ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                )
+                #(.write(#write_ids))*
+                #(.read(#read_ids))*
                     #(.after_dependency(#after_ids))*
                     #(#display)*;
 
@@ -310,15 +342,23 @@ fn expand_handler(args: TokenStream2, input: ItemImpl, kind: HandlerKind) -> Mac
         Ok(quote! {
             #input
 
-            impl #ty {
-                pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
+        impl #ty {
+            pub const ITEM_ID: &'static str = concat!(env!("CARGO_PKG_NAME"), "/", #id);
 
-                pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
-                    let descriptor = ::duan::catalog::RegistrationDescriptor::new(
-                        ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
-                    )
-                    #event_dependency
-                    #(#display)*;
+            pub fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                <Self as ::duan::catalog::CatalogItem>::catalog_item()
+            }
+        }
+
+        impl ::duan::catalog::CatalogItem for #ty {
+            const ITEM_ID: &'static str = #ty::ITEM_ID;
+
+            fn catalog_item() -> ::duan::catalog::PackageItemKind {
+                let descriptor = ::duan::catalog::RegistrationDescriptor::new(
+                    ::duan::catalog::ItemId::new(Self::ITEM_ID).expect("valid item id")
+                )
+                #event_dependency
+                #(#display)*;
 
                     ::duan::catalog::PackageItemKind::#constructor(descriptor)
                 }

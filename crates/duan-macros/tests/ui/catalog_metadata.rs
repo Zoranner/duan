@@ -59,7 +59,12 @@ fn main() {
     assert!(item_ids.contains(&"duan-macros-tests/bounce".to_owned()));
     assert!(item_ids.contains(&"duan-macros-tests/motion".to_owned()));
 
-    let domain = MotionDomain::catalog_item();
+    assert_eq!(
+        <MotionDomain as duan::catalog::CatalogItem>::ITEM_ID,
+        "duan-macros-tests/motion"
+    );
+
+    let domain = <MotionDomain as duan::catalog::CatalogItem>::catalog_item();
     let domain = domain.registration().expect("domain registration");
     assert_eq!(domain.label_text(), Some("Motion"));
     assert_eq!(domain.reads()[0].as_str(), "duan-macros-tests/position");
@@ -67,7 +72,7 @@ fn main() {
     assert_eq!(domain.writes()[0].as_str(), "duan-macros-tests/position");
     assert_eq!(domain.after()[0].as_str(), "duan-macros-tests/gravity");
 
-    let reaction = BounceReaction::catalog_item();
+    let reaction = <BounceReaction as duan::catalog::CatalogItem>::catalog_item();
     let reaction = reaction.registration().expect("reaction registration");
     assert_eq!(reaction.label_text(), Some("Bounce"));
     assert_eq!(
@@ -75,7 +80,7 @@ fn main() {
         "duan-macros-tests/collision"
     );
 
-    let event = Collision::catalog_item();
+    let event = <Collision as duan::catalog::CatalogItem>::catalog_item();
     let event = match event {
         duan::catalog::PackageItemKind::Event(event) => event,
         other => panic!("expected event, got {other:?}"),
