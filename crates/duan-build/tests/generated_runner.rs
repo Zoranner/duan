@@ -65,7 +65,11 @@ fn generated_runner_writes_project_via_build_plan() {
     let main_rs =
         fs::read_to_string(generated.output_dir().join("src/main.rs")).expect("read main.rs");
     assert!(main_rs.contains("PathBuf::from(\"scenarios/tiny.duan\")"));
-    assert!(main_rs.contains("let report = duan_runner::Runner::new(registry).run(&scenario)?;"));
+    assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
+    assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
+    assert!(main_rs.contains(
+        "let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;"
+    ));
 }
 
 #[test]
@@ -116,6 +120,27 @@ fn runner_build_plan_captures_debug_and_release_cargo_args() {
             OsString::from("--manifest-path"),
             runner_dir.join("Cargo.toml").as_os_str().to_owned(),
             OsString::from("--release"),
+        ]
+    );
+    assert_eq!(
+        debug_plan.cargo_run_args(Path::new("scenario.duan")),
+        vec![
+            OsString::from("run"),
+            OsString::from("--manifest-path"),
+            runner_dir.join("Cargo.toml").as_os_str().to_owned(),
+            OsString::from("--"),
+            OsString::from("scenario.duan"),
+        ]
+    );
+    assert_eq!(
+        release_plan.cargo_run_args(Path::new("scenario.duan")),
+        vec![
+            OsString::from("run"),
+            OsString::from("--manifest-path"),
+            runner_dir.join("Cargo.toml").as_os_str().to_owned(),
+            OsString::from("--release"),
+            OsString::from("--"),
+            OsString::from("scenario.duan"),
         ]
     );
 }

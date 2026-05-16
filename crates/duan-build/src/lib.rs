@@ -77,6 +77,7 @@ pub struct RunnerBuildPlan {
 pub struct BuildRunnerCommand {
     plan: RunnerBuildPlan,
     cargo_bin: OsString,
+    run_scenario: Option<PathBuf>,
 }
 
 impl BuildPlan {
@@ -209,6 +210,22 @@ impl RunnerBuildPlan {
 
         args
     }
+
+    pub fn cargo_run_args(&self, scenario: &Path) -> Vec<OsString> {
+        let mut args = vec![
+            OsString::from("run"),
+            OsString::from("--manifest-path"),
+            self.manifest_path.as_os_str().to_owned(),
+        ];
+
+        if self.profile == BuildProfile::Release {
+            args.push(OsString::from("--release"));
+        }
+
+        args.push(OsString::from("--"));
+        args.push(scenario.as_os_str().to_owned());
+        args
+    }
 }
 
 impl BuildRunnerCommand {
@@ -216,6 +233,7 @@ impl BuildRunnerCommand {
         Self {
             plan,
             cargo_bin: OsString::from("cargo"),
+            run_scenario: None,
         }
     }
 
@@ -228,9 +246,19 @@ impl BuildRunnerCommand {
         &self.plan
     }
 
+    pub fn run_scenario(mut self, scenario: impl Into<PathBuf>) -> Self {
+        self.run_scenario = Some(scenario.into());
+        self
+    }
+
     pub fn run(&self) -> BuildResult<()> {
+        let args = if let Some(scenario) = &self.run_scenario {
+            self.plan.cargo_run_args(scenario)
+        } else {
+            self.plan.cargo_args()
+        };
         let status = Command::new(&self.cargo_bin)
-            .args(self.plan.cargo_args())
+            .args(args)
             .status()
             .map_err(|source| BuildError::BuildRunnerStart {
                 runner_dir: self.plan.runner_dir.clone(),
