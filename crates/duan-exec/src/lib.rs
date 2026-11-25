@@ -2,7 +2,7 @@
 
 mod error;
 
-pub use error::{RunnerError, RunnerResult};
+pub use error::{ExecError, ExecResult};
 
 use duan_catalog::{
     AssemblyPlan, DomainFactory, EntityFactory, FactoryRegistry, ItemId, PackageError,
@@ -12,7 +12,7 @@ use duan_runtime::WorldBuilder;
 use duan_scenario::{Manifest, RunOptions};
 
 #[derive(Clone, Debug)]
-pub struct Runner {
+pub struct Executor {
     pub registry: Registry,
 }
 
@@ -33,12 +33,12 @@ pub enum RunStatus {
     Executed,
 }
 
-impl Runner {
+impl Executor {
     pub fn new(registry: Registry) -> Self {
         Self { registry }
     }
 
-    pub fn plan(&self, manifest: &Manifest) -> RunnerResult<AssemblyPlan> {
+    pub fn plan(&self, manifest: &Manifest) -> ExecResult<AssemblyPlan> {
         Ok(AssemblyPlan::from_manifest(manifest, &self.registry)?)
     }
 
@@ -46,7 +46,7 @@ impl Runner {
         &self,
         manifest: &Manifest,
         factories: &FactoryRegistry,
-    ) -> RunnerResult<AssemblyPlan> {
+    ) -> ExecResult<AssemblyPlan> {
         Ok(AssemblyPlan::from_manifest_for_execution(
             manifest,
             &self.registry,
@@ -54,7 +54,7 @@ impl Runner {
         )?)
     }
 
-    pub fn preflight(&self, manifest: &Manifest) -> RunnerResult<RunReport> {
+    pub fn preflight(&self, manifest: &Manifest) -> ExecResult<RunReport> {
         let plan = self.plan(manifest)?;
         let executed_steps = executed_steps(manifest.run.as_ref());
 
@@ -68,29 +68,29 @@ impl Runner {
         })
     }
 
-    pub fn run(&self, manifest: &Manifest, factories: &FactoryRegistry) -> RunnerResult<RunReport> {
+    pub fn run(&self, manifest: &Manifest, factories: &FactoryRegistry) -> ExecResult<RunReport> {
         let plan = self.plan_for_execution(manifest, factories)?;
         run_execution_plan(manifest, factories, plan)
     }
 }
 
-pub fn preflight_scenario(scenario: &Manifest, registry: Registry) -> RunnerResult<RunReport> {
-    Runner::new(registry).preflight(scenario)
+pub fn preflight_scenario(scenario: &Manifest, registry: Registry) -> ExecResult<RunReport> {
+    Executor::new(registry).preflight(scenario)
 }
 
 pub fn run_scenario(
     scenario: &Manifest,
     registry: Registry,
     factories: &FactoryRegistry,
-) -> RunnerResult<RunReport> {
-    Runner::new(registry).run(scenario, factories)
+) -> ExecResult<RunReport> {
+    Executor::new(registry).run(scenario, factories)
 }
 
 fn run_execution_plan(
     manifest: &Manifest,
     factories: &FactoryRegistry,
     plan: AssemblyPlan,
-) -> RunnerResult<RunReport> {
+) -> ExecResult<RunReport> {
     let mut builder = WorldBuilder::new();
 
     for (index, domain) in manifest.domains.iter().enumerate() {
@@ -175,7 +175,7 @@ fn required_domain_factory<'a>(
     factories: &'a FactoryRegistry,
     item_id: &ItemId,
     location: impl Into<String>,
-) -> RunnerResult<&'a dyn DomainFactory> {
+) -> ExecResult<&'a dyn DomainFactory> {
     factories
         .domain(item_id)
         .ok_or_else(|| missing_factory(location, item_id, "domain").into())
@@ -185,7 +185,7 @@ fn required_entity_factory<'a>(
     factories: &'a FactoryRegistry,
     item_id: &ItemId,
     location: impl Into<String>,
-) -> RunnerResult<&'a dyn EntityFactory> {
+) -> ExecResult<&'a dyn EntityFactory> {
     factories
         .entity(item_id)
         .ok_or_else(|| missing_factory(location, item_id, "entity").into())
@@ -195,7 +195,7 @@ fn required_reaction_factory<'a>(
     factories: &'a FactoryRegistry,
     item_id: &ItemId,
     location: impl Into<String>,
-) -> RunnerResult<&'a dyn ReactionFactory> {
+) -> ExecResult<&'a dyn ReactionFactory> {
     factories
         .reaction(item_id)
         .ok_or_else(|| missing_factory(location, item_id, "reaction").into())
@@ -302,7 +302,7 @@ entities:
 "#,
         )
         .unwrap();
-        let runner = Runner::new(registry);
+        let runner = Executor::new(registry);
         let factories = FactoryRegistry::new()
             .with_domain(TestDomainFactory)
             .unwrap()
@@ -316,7 +316,7 @@ entities:
             .unwrap();
         let item_id = ItemId::new("tiny-motion/kinematics".to_owned()).unwrap();
 
-        let Err(RunnerError::Package(error)) =
+        let Err(ExecError::Package(error)) =
             run_execution_plan(&manifest, &factories_after_preflight, plan)
         else {
             panic!("expected package error");

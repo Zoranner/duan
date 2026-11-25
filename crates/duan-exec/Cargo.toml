@@ -1,0 +1,17 @@
+[package]
+name = "duan-exec"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "DUAN scenario execution library with preflight planning and factory-backed runs"
+
+[lib]
+name = "duan_exec"
+
+[dependencies]
+duan-catalog.workspace = true
+duan_runtime.workspace = true
+duan-scenario.workspace = true
+thiserror = "1"

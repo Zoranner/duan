@@ -191,10 +191,7 @@ fn local_dependency_paths(
     if !paths.is_empty() {
         let package_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         paths.insert("duan".to_string(), package_dir.join("../duan"));
-        paths.insert(
-            "duan-runner".to_string(),
-            package_dir.join("../duan-runner"),
-        );
+        paths.insert("duan-exec".to_string(), package_dir.join("../duan-exec"));
         paths.insert(
             "duan-scenario".to_string(),
             package_dir.join("../duan-scenario"),

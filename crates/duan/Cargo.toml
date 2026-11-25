@@ -1,16 +1,16 @@
 [package]
 name = "duan"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.98"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "User-facing facade crate for DUAN simulation authoring"
-license = "MIT"
-repository = "https://github.com/zoranner/duan-simulate"
+license.workspace = true
+repository.workspace = true
 
 [lib]
 name = "duan"
 
 [dependencies]
-duan_runtime = { package = "duan-runtime", path = "../duan-runtime" }
-duan-catalog = { path = "../duan-catalog" }
-duan-macros = { path = "../duan-macros" }
+duan_runtime.workspace = true
+duan-catalog.workspace = true
+duan-macros.workspace = true

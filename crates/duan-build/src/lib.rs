@@ -141,7 +141,7 @@ impl BuildPlan {
     fn to_runner_project(&self) -> BuildResult<RunnerProject> {
         let mut dependencies = vec![
             self.framework_dependency("duan"),
-            self.framework_dependency("duan-runner"),
+            self.framework_dependency("duan-exec"),
             self.framework_dependency("duan-scenario"),
         ];
         let mut installs = Vec::new();

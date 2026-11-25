@@ -1,9 +1,0 @@
-[package]
-name = "free_fall"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.98"
-
-[dependencies]
-duan_runtime = { package = "duan-runtime", path = "../.." }
-crossterm = "0.28"

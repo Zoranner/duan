@@ -82,7 +82,7 @@ packages:
 
     let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("name = \"tiny-demo-runner\""));
-    assert!(cargo_toml.contains("duan-runner = { path = "));
+    assert!(cargo_toml.contains("duan-exec = { path = "));
     assert!(cargo_toml.contains("tiny-motion = { path = "));
     assert!(!cargo_toml.contains("tiny-motion = { version = "));
 
@@ -92,7 +92,7 @@ packages:
     assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
     assert!(main_rs
-        .contains("let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;"));
+        .contains("let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;"));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));
 }
@@ -118,11 +118,11 @@ fn runner_generate_can_write_local_path_runner() {
 
     let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("duan = { path = "));
-    assert!(cargo_toml.contains("packages/duan-cli/../duan"));
-    assert!(cargo_toml.contains("duan-runner = { path = "));
-    assert!(cargo_toml.contains("packages/duan-cli/../duan-runner"));
+    assert!(cargo_toml.contains("crates/duan-cli/../duan"));
+    assert!(cargo_toml.contains("duan-exec = { path = "));
+    assert!(cargo_toml.contains("crates/duan-cli/../duan-exec"));
     assert!(cargo_toml.contains("duan-scenario = { path = "));
-    assert!(cargo_toml.contains("packages/duan-cli/../duan-scenario"));
+    assert!(cargo_toml.contains("crates/duan-cli/../duan-scenario"));
     assert!(cargo_toml.contains("example-freefall-physics = { path = "));
     assert!(cargo_toml.contains(&normalized_path(&workspace_path(
         "examples/scenarios/free-fall/../../packages/free-fall/body"

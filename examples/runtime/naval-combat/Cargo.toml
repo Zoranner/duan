@@ -1,0 +1,11 @@
+[package]
+name = "naval_combat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+duan_runtime.workspace = true
+crossterm = "0.28"
+rand = "0.8"

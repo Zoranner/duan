@@ -1,9 +1,9 @@
 use thiserror::Error;
 
-pub type RunnerResult<T> = std::result::Result<T, RunnerError>;
+pub type ExecResult<T> = std::result::Result<T, ExecError>;
 
 #[derive(Debug, Error)]
-pub enum RunnerError {
+pub enum ExecError {
     #[error(transparent)]
     Package(#[from] duan_catalog::PackageError),
 

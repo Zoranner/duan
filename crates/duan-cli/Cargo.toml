@@ -1,21 +1,22 @@
 [package]
 name = "duan-cli"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.98"
-license = "MIT"
-repository = "https://github.com/zoranner/duan-simulate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 description = "Command line automation surface for the DUAN platform"
 
 [[bin]]
 name = "duan"
 path = "src/main.rs"
+doc = false
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-duan-build = { path = "../duan-build" }
-duan-catalog = { path = "../duan-catalog" }
-duan-scenario = { path = "../duan-scenario" }
+duan-build.workspace = true
+duan-catalog.workspace = true
+duan-scenario.workspace = true
 thiserror = "1"
 
 [dev-dependencies]

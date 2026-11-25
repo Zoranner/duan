@@ -2,7 +2,7 @@ use duan_catalog::{
     ComponentDescriptor, DomainFactory, EntityDescriptor, EntityFactory, FactoryRegistry, ItemId,
     Package, PackageError, PackageId, ReactionFactory, Registry, Schema,
 };
-use duan_runner::{preflight_scenario, RunStatus, Runner, RunnerError};
+use duan_exec::{preflight_scenario, ExecError, Executor, RunStatus};
 use duan_runtime::{
     component_set, domain_set, reality, Domain, DomainContext, Entity, World, WorldBuilder,
 };
@@ -162,7 +162,7 @@ run:
     )
     .unwrap();
 
-    let runner = Runner::new(registry.clone());
+    let runner = Executor::new(registry.clone());
     let plan = runner.plan(&manifest).unwrap();
     let report = preflight_scenario(&manifest, registry).unwrap();
 
@@ -177,7 +177,7 @@ run:
 
 #[test]
 fn planned_only_runner_propagates_missing_item_errors() {
-    let runner = Runner::new(tiny_registry());
+    let runner = Executor::new(tiny_registry());
     let manifest = load_yaml_str(
         r#"
 scenario:
@@ -194,7 +194,7 @@ domains:
     )
     .unwrap();
 
-    let RunnerError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
+    let ExecError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
         panic!("expected package error");
     };
 
@@ -207,7 +207,7 @@ domains:
 
 #[test]
 fn planned_only_runner_propagates_unsupported_component_override_errors() {
-    let runner = Runner::new(tiny_registry());
+    let runner = Executor::new(tiny_registry());
     let manifest = load_yaml_str(
         r#"
 scenario:
@@ -227,7 +227,7 @@ entities:
     )
     .unwrap();
 
-    let RunnerError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
+    let ExecError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
         panic!("expected package error");
     };
 
@@ -246,7 +246,7 @@ entities:
 
 #[test]
 fn runner_exposes_execution_plan_factory_preflight_without_running_runtime() {
-    let runner = Runner::new(tiny_registry());
+    let runner = Executor::new(tiny_registry());
     let manifest = load_yaml_str(
         r#"
 scenario:
@@ -280,7 +280,7 @@ entities:
         .unwrap()
         .with_entity(StubEntityFactory)
         .unwrap();
-    let RunnerError::Package(error) = runner
+    let ExecError::Package(error) = runner
         .plan_for_execution(&manifest, &factories)
         .expect_err("execution preflight should require all declared factories")
     else {
@@ -308,7 +308,7 @@ entities:
 #[test]
 fn runner_executes_runtime_steps_with_registered_factories() {
     COUNTING_DOMAIN_STEPS.store(0, Ordering::SeqCst);
-    let runner = Runner::new(tiny_registry());
+    let runner = Executor::new(tiny_registry());
     let manifest = load_yaml_str(
         r#"
 scenario:

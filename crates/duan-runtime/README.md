@@ -84,8 +84,8 @@ println!("ball.y = {:.3}", position.y);
 运行 runtime crate 内部示例：
 
 ```powershell
-cargo run --manifest-path packages/duan-runtime/examples/free_fall/Cargo.toml
-cargo run --manifest-path packages/duan-runtime/examples/naval_combat/Cargo.toml
+cargo run -p free_fall
+cargo run -p naval_combat
 ```
 
 这些示例用于展示运行时 crate 的 API 和执行契约，不是外层平台的 scenario project。
@@ -117,7 +117,7 @@ DUAN 把仿真系统拆成几个稳定角色：
 
 ## 文档
 
-Runtime 文档位于 [docs/runtime](docs/runtime/index.md)。平台层的 package、scenario project、runner、editor 和交付设计位于外层仓库 `docs/`。
+Runtime 文档位于 [docs/runtime](docs/runtime/index.md)。平台层的 package、scenario project、runner、editor 和交付设计位于核心仓库根目录的 `docs/`。
 
 - [架构概览](docs/runtime/architecture/overview.md)
 - [执行契约](docs/runtime/architecture/execution-contract.md)

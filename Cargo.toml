@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/*",
+    "examples/packages/*/*",
+    "examples/runtime/*",
+]
+exclude = [
+    "crates/duan-macros/tests/support/duan-shim",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "MIT"
+repository = "https://github.com/Zoranner/duan"
+
+[workspace.dependencies]
+duan = { path = "crates/duan", version = "0.1.0" }
+duan_runtime = { package = "duan-runtime", path = "crates/duan-runtime", version = "0.1.0" }
+duan-macros = { path = "crates/duan-macros", version = "0.1.0" }
+duan-catalog = { path = "crates/duan-catalog", version = "0.1.0" }
+duan-scenario = { path = "crates/duan-scenario", version = "0.1.0" }
+duan-exec = { path = "crates/duan-exec", version = "0.1.0" }
+duan-build = { path = "crates/duan-build", version = "0.1.0" }

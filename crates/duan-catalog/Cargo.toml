@@ -1,15 +1,15 @@
 [package]
 name = "duan-catalog"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.98"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "DUAN package metadata, schema, and assembly-time registry"
-license = "MIT"
-repository = "https://github.com/zoranner/duan-simulate"
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
-duan_runtime = { package = "duan-runtime", path = "../duan-runtime" }
-duan-scenario = { path = "../duan-scenario" }
+duan_runtime.workspace = true
+duan-scenario.workspace = true
 inventory = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

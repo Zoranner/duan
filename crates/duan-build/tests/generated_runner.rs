@@ -56,9 +56,7 @@ fn generated_runner_writes_project_via_build_plan() {
     let cargo_toml =
         fs::read_to_string(generated.output_dir().join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("name = \"tiny-demo-runner\""));
-    assert!(
-        cargo_toml.contains("duan-runner = { version = \"0.1.0\", registry = \"duan-private\" }")
-    );
+    assert!(cargo_toml.contains("duan-exec = { version = \"0.1.0\", registry = \"duan-private\" }"));
     assert!(
         cargo_toml.contains("tiny-motion = { version = \"0.1.0\", registry = \"duan-private\" }")
     );
@@ -69,7 +67,7 @@ fn generated_runner_writes_project_via_build_plan() {
     assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
     assert!(main_rs
-        .contains("let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;"));
+        .contains("let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;"));
 }
 
 #[test]
@@ -97,9 +95,11 @@ name = "tiny-demo-runner"
 version = "0.1.0"
 edition = "2021"
 
+[workspace]
+
 [dependencies]
 duan = { version = "0.1.0", registry = "duan-private" }
-duan-runner = { version = "0.1.0", registry = "duan-private" }
+duan-exec = { version = "0.1.0", registry = "duan-private" }
 duan-scenario = { version = "0.1.0", registry = "duan-private" }
 tiny-motion = { version = "0.1.0", registry = "duan-private" }
 "#
@@ -119,14 +119,11 @@ index = "sparse+https://registry.example.test/api/v1/crates/"
 fn generated_runner_uses_path_overrides_for_local_development() {
     let manifest = local_tiny_manifest();
     let mut path_overrides = BTreeMap::new();
-    path_overrides.insert("duan".to_string(), "../../packages/duan".into());
-    path_overrides.insert(
-        "duan-runner".to_string(),
-        "../../packages/duan-runner".into(),
-    );
+    path_overrides.insert("duan".to_string(), "../../crates/duan".into());
+    path_overrides.insert("duan-exec".to_string(), "../../crates/duan-exec".into());
     path_overrides.insert(
         "duan-scenario".to_string(),
-        "../../packages/duan-scenario".into(),
+        "../../crates/duan-scenario".into(),
     );
     path_overrides.insert("tiny-motion".to_string(), "../packages/tiny-motion".into());
     let plan = BuildPlan::from_manifest(
@@ -144,9 +141,9 @@ fn generated_runner_uses_path_overrides_for_local_development() {
 
     let cargo_toml =
         fs::read_to_string(tempdir.path().join("Cargo.toml")).expect("read Cargo.toml");
-    assert!(cargo_toml.contains("duan = { path = \"../../packages/duan\" }"));
-    assert!(cargo_toml.contains("duan-runner = { path = \"../../packages/duan-runner\" }"));
-    assert!(cargo_toml.contains("duan-scenario = { path = \"../../packages/duan-scenario\" }"));
+    assert!(cargo_toml.contains("duan = { path = \"../../crates/duan\" }"));
+    assert!(cargo_toml.contains("duan-exec = { path = \"../../crates/duan-exec\" }"));
+    assert!(cargo_toml.contains("duan-scenario = { path = \"../../crates/duan-scenario\" }"));
     assert!(cargo_toml.contains("tiny-motion = { path = \"../packages/tiny-motion\" }"));
     assert!(!cargo_toml.contains("tiny-motion = { version = "));
 }

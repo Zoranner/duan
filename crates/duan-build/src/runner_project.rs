@@ -133,9 +133,10 @@ fn render_cargo_toml(project: &RunnerProject) -> String {
     output.push_str(&format!("name = {:?}\n", project.name));
     output.push_str(&format!("version = {:?}\n", project.version));
     output.push_str("edition = \"2021\"\n\n");
+    output.push_str("[workspace]\n\n");
     output.push_str("[dependencies]\n");
 
-    for dependency in sorted_dependencies_with_runner(project) {
+    for dependency in sorted_dependencies_with_exec(project) {
         output.push_str(&render_dependency(&dependency));
         output.push('\n');
     }
@@ -206,7 +207,7 @@ fn render_main_rs(project: &RunnerProject) -> String {
     }
 
     output.push_str(
-        "    let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;\n",
+        "    let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;\n",
     );
     output.push_str("    println!(\"{report:?}\");\n");
     output.push_str("    Ok(())\n");
@@ -214,14 +215,14 @@ fn render_main_rs(project: &RunnerProject) -> String {
     output
 }
 
-fn sorted_dependencies_with_runner(project: &RunnerProject) -> Vec<CrateDependency> {
+fn sorted_dependencies_with_exec(project: &RunnerProject) -> Vec<CrateDependency> {
     let mut sorted = project.dependencies.clone();
     if !sorted
         .iter()
-        .any(|dependency| dependency.name == "duan-runner")
+        .any(|dependency| dependency.name == "duan-exec")
     {
         sorted.push(CrateDependency::registry(
-            "duan-runner",
+            "duan-exec",
             project.version.clone(),
             project.registry.name.clone(),
         ));
