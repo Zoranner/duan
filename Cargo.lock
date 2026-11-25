@@ -264,39 +264,18 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "duan"
-version = "0.0.0"
-dependencies = [
- "duan-catalog",
- "duan-runtime",
-]
-
-[[package]]
-name = "duan"
 version = "0.1.0"
 dependencies = [
- "duan-catalog",
+ "criterion",
  "duan-macros",
- "duan-runtime",
-]
-
-[[package]]
-name = "duan-build"
-version = "0.1.0"
-dependencies = [
- "duan-scenario",
- "tempfile",
-]
-
-[[package]]
-name = "duan-catalog"
-version = "0.1.0"
-dependencies = [
- "duan-runtime",
- "duan-scenario",
  "inventory",
+ "ordered-float",
  "serde",
  "serde_json",
+ "serde_yaml",
+ "thiserror",
  "toml 0.8.23",
+ "trybuild",
 ]
 
 [[package]]
@@ -304,20 +283,8 @@ name = "duan-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
- "duan-build",
- "duan-catalog",
- "duan-scenario",
+ "duan",
  "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "duan-exec"
-version = "0.1.0"
-dependencies = [
- "duan-catalog",
- "duan-runtime",
- "duan-scenario",
  "thiserror",
 ]
 
@@ -325,29 +292,9 @@ dependencies = [
 name = "duan-macros"
 version = "0.1.0"
 dependencies = [
- "duan 0.0.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
- "trybuild",
-]
-
-[[package]]
-name = "duan-runtime"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "ordered-float",
- "serde_json",
-]
-
-[[package]]
-name = "duan-scenario"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_yaml",
- "thiserror",
 ]
 
 [[package]]
@@ -376,7 +323,7 @@ dependencies = [
 name = "example-freefall-gravity"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
  "example-freefall-physics",
 ]
 
@@ -384,7 +331,7 @@ dependencies = [
 name = "example-freefall-objects"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
  "example-freefall-physics",
 ]
 
@@ -392,14 +339,14 @@ dependencies = [
 name = "example-freefall-physics"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
 ]
 
 [[package]]
 name = "example-naval-combat"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
  "example-naval-core",
  "example-naval-motion",
 ]
@@ -408,14 +355,14 @@ dependencies = [
 name = "example-naval-core"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
 ]
 
 [[package]]
 name = "example-naval-fleet"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
  "example-naval-combat",
  "example-naval-core",
  "example-naval-motion",
@@ -425,7 +372,7 @@ dependencies = [
 name = "example-naval-motion"
 version = "0.1.0"
 dependencies = [
- "duan 0.1.0",
+ "duan",
 ]
 
 [[package]]
@@ -439,7 +386,7 @@ name = "free_fall"
 version = "0.1.0"
 dependencies = [
  "crossterm",
- "duan-runtime",
+ "duan",
 ]
 
 [[package]]
@@ -641,7 +588,7 @@ name = "naval_combat"
 version = "0.1.0"
 dependencies = [
  "crossterm",
- "duan-runtime",
+ "duan",
  "rand",
 ]
 
