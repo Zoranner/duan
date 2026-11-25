@@ -8,12 +8,10 @@ on:
 jobs:
   rust:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -21,6 +19,10 @@ jobs:
           toolchain: 1.98.0
           components: rustfmt, clippy
 
-      - name: Verify Rust packages
+      - name: Verify workspace
         shell: pwsh
-        run: ./scripts/verify-rust.ps1
+        run: ./scripts/verify.ps1
+
+      - name: Verify scenario examples
+        shell: pwsh
+        run: ./scripts/verify-examples.ps1
