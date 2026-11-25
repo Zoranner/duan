@@ -1,5 +1,7 @@
 # DUAN 仓库一次性迁移实施计划
 
+> **执行记录：** 用户要求在 `E:\Repositories\projects\Zoranner\duan-simulate` 原地执行，不创建工作树或新分支。本文下方涉及独立迁移目录、迁移分支和克隆目标仓的步骤已被该指令取代；实际结果、源提交和恢复路径记录在 `docs/repository-migration.md`。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把当前父仓和 9 个 package 子模块一次性收敛为 `duan` 核心 workspace 与 `duan-editor` 两个仓库，完成 workspace、crate 命名、历史导入、CI 和验收切换，不保留旧拓扑或兼容双轨。

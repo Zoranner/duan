@@ -50,9 +50,9 @@ They exist so tools can inspect packages without parsing arbitrary source. They 
 
 ## The Repository Root Is A Product Entry
 
-The repository root is a product and documentation collection. It does not need to be a Cargo package or a root Cargo workspace by default.
+The core repository is one Cargo workspace. Crates, examples, runtime demos, scripts, and documentation share one lock file, one toolchain, and one verification entry; the editor remains a separate repository.
 
-The user-facing Cargo crate is the thin `duan` facade package under `packages/duan/`. The runtime implementation is `duan-runtime`, not the only unsuffixed framework crate.
+The user-facing Cargo crate is the thin `duan` facade package under `crates/duan/`. The runtime implementation is `duan-runtime`, not the only unsuffixed framework crate.
 
 ## Platform Must Not Pollute Runtime
 

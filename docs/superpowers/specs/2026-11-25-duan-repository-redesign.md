@@ -3,7 +3,7 @@
 ## 状态
 
 - 日期：2026-11-25
-- 状态：提案，等待评审后进入实施计划
+- 状态：已实施。迁移在 `duan-simulate` 原地执行；远端重命名、归档、推送和发布未执行
 - 范围：仓库拓扑、Cargo workspace、crate 命名、锁/工具链/CI、迁移方式
 - 不在本次范围：投影、输出、编辑器功能重写；这些在仓库重构完成后按各自契约推进
 - 本设计替代 `docs/superpowers/plans/2026-11-24-duan-structural-optimization.md` 中的仓库拓扑决策（根 workspace、`duan-exec` 延后、逐包子模块）
@@ -37,6 +37,8 @@
 - 不在迁移 PR 中顺手重写业务行为；失败时必须能区分“迁移问题”和“功能问题”。
 
 ## 当前状态
+
+以下记录迁移前的基线，仅用于说明为什么需要这次重构。
 
 - 父仓 `duan-simulate` 管理 9 个 package 子模块、6 个 example package、2 个 scenario 项目、docs 和 scripts。
 - 父仓没有根 Cargo workspace；`scripts/verify-rust.ps1` 通过手写矩阵逐包执行。

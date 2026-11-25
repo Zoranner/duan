@@ -2,11 +2,11 @@
 
 The long-term platform design is consolidated in [DUAN Platform Long-Term Design](platform-design.md). This architecture note summarizes the main runtime and platform boundaries.
 
-The repository root is a product collection and documentation entry. It is not required to be a Cargo package or root Cargo workspace. Framework packages should remain independently understandable, with a root workspace introduced only when shared build and release workflows require it.
+The core repository is one Cargo workspace. Framework crates stay independently publishable packages under `crates/*`, while examples, runtime demos, documentation, scripts, and fixtures share the same workspace, lock file, toolchain, and CI entry. The editor lives in a separate `duan-editor` repository.
 
 ## Runtime Boundary
 
-The core runtime package is `duan-runtime`, its library crate is `duan_runtime`, and it lives in `packages/duan-runtime`. User packages import the `duan` facade crate, which re-exports runtime APIs, authoring macros, and catalog APIs while keeping `duan-runtime` as the hot runtime package.
+The core runtime package is `duan-runtime`, its library crate is `duan_runtime`, and it lives in `crates/duan-runtime`. User packages import the `duan` facade crate, which re-exports runtime APIs, authoring macros, and catalog APIs while keeping `duan-runtime` as the hot runtime package.
 
 `duan-runtime` remains the hot runtime path. It keeps `World::step`, `Belief / Intent / Reality`, `Entity::tick`, `Domain::compute`, `Reaction::react`, storage, snapshots, scheduling, events, and command commit as Rust-first runtime behavior.
 
@@ -19,7 +19,7 @@ The platform layer adds package-facing APIs around the core:
 - Scenario manifest parsing and validation.
 - Generated runner creation.
 
-Current status: `packages/duan` exists as the user-facing facade. Examples import macros through `duan::{Component, Event, domain, entity, reaction, ...}` and collect package metadata through `duan::catalog::collect_package!()`. `packages/duan-macros` and `packages/duan-catalog` remain internal framework packages used by the facade and generated code.
+Current status: `crates/duan` is the user-facing facade. Examples import macros through `duan::{Component, Event, domain, entity, reaction, ...}` and collect package metadata through `duan::catalog::collect_package!()`. `crates/duan-macros` and `crates/duan-catalog` are internal framework packages used by the facade and generated code.
 
 ## Distribution
 
@@ -27,7 +27,7 @@ Package distribution is based on a private Cargo registry. DUAN does not need a 
 
 The target editor flow downloads `.crate` packages and reads generated install caches derived from Rust package registration and schema APIs. Source packages do not hand-author `duan.toml` or `schemas/` as facts; those files are cache artifacts for inspection, validation, and delivery packaging. This install/cache/lock/editor flow is not closed in the current implementation.
 
-Generated runners statically link selected Cargo packages. `duan-runner` exposes `preflight()` for planning and `run()` for factory-backed execution; generated runners use `run()` to assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
+Generated runners statically link selected Cargo packages. `duan-exec` exposes `preflight()` for planning and `run()` for factory-backed execution; generated runners use `Executor::run()` to assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
 
 ## Authoring Surface
 

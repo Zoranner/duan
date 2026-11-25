@@ -2,9 +2,9 @@
 
 This document is the long-term design source for the DUAN platform layer. It consolidates the current package, scenario, macro authoring, crate naming, runner, editor, and delivery decisions. It separates implemented state from target state; target APIs below are not implementation claims.
 
-Older design notes under `packages/duan-runtime/docs/**` remain useful historical context, but they may still describe dotted item ids, hand-written package manifests, and old crate names. When those notes conflict with this document and the outer `docs/**` files, this document is authoritative for platform design.
+Older design notes under `crates/duan-runtime/docs/**` remain useful historical context, but they may still describe dotted item ids, hand-written package manifests, and old crate names. When those notes conflict with this document and the outer `docs/**` files, this document is authoritative for platform design.
 
-The repository root is a product and documentation collection. It does not need to be a Cargo package or a root Cargo workspace by default. Individual framework packages own their own Cargo boundaries; a root workspace can be introduced later only when multi-crate build, test, or release workflows justify it.
+The core repository is one Cargo workspace with one lock file, one toolchain, and one verification entry. Framework crates remain independent Cargo packages under `crates/*`; examples and runtime demos are workspace members. The editor remains a separate repository.
 
 ## Position
 
@@ -20,7 +20,7 @@ The stable split is:
 
 ## Runtime Boundary
 
-The hot runtime package name is `duan-runtime`, its library crate is `duan_runtime`, and its implementation lives at `packages/duan-runtime`. User packages import the `duan` facade crate, while runtime internals remain in `duan-runtime`.
+The hot runtime package name is `duan-runtime`, its library crate is `duan_runtime`, and its implementation lives at `crates/duan-runtime`. User packages import the `duan` facade crate, while runtime internals remain in `duan-runtime`.
 
 The runtime keeps these concepts as plain Rust:
 
@@ -37,20 +37,20 @@ Platform code may add package-facing assembly hooks around the runtime, but it m
 
 The current repository has these platform pieces in place:
 
-- `packages/duan-runtime` contains the runtime implementation; its package name is `duan-runtime` and its library crate is `duan_runtime`.
-- `packages/duan` exists as the user-facing facade crate.
-- `packages/duan-macros` exists and examples import derive and attribute macros through `duan`.
+- `crates/duan-runtime` contains the runtime implementation; its package name is `duan-runtime` and its library crate is `duan_runtime`.
+- `crates/duan` exists as the user-facing facade crate.
+- `crates/duan-macros` exists and examples import derive and attribute macros through `duan`.
 - Example package entry points currently return `duan::catalog::collect_package!()`.
-- `packages/duan-catalog` owns package metadata, descriptors, registry, factories, and package collection support.
-- `packages/duan-scenario` parses and validates scenario manifests.
-- `packages/duan-build` owns the current build-plan facade and generated runner project writer.
-- `packages/duan-runner` owns the current runner execution API. `preflight()` performs planning, while `run()` assembles package factories and steps a runtime `World`.
-- `packages/duan-cli` has scenario validation, runner generation/build, package inspection, generated runner execution, and a basic delivery copy command. It is the CLI Cargo package; the installed binary command is named `duan`.
+- `crates/duan-catalog` owns package metadata, descriptors, registry, factories, and package collection support.
+- `crates/duan-scenario` parses and validates scenario manifests.
+- `crates/duan-build` owns the current build-plan facade and generated runner project writer.
+- `crates/duan-exec` owns the execution API. `preflight()` performs planning, while `run()` assembles package factories and steps a runtime `World`.
+- `crates/duan-cli` has scenario validation, runner generation/build, package inspection, generated runner execution, and a basic delivery copy command. It is the CLI Cargo package; the installed binary command is named `duan`.
 
 These pieces are not closed as product flows yet:
 
 - package installation from registries as an end-to-end editor or CLI workflow;
-- continued hardening of the renamed `packages/duan-runtime` runtime boundary;
+- continued hardening of the `crates/duan-runtime` runtime boundary;
 - scenario-project lock files, installed package caches, build caches, and cache invalidation;
 - package-install-driven runner execution as a closed end-to-end workflow;
 - editor workflows for install, schema-backed editing, build/run, and output inspection;
@@ -192,7 +192,7 @@ Installed package caches should live under `.duan/packages/`, not under a top-le
 
 ## Generated Runner
 
-Generated runners are thin Rust crates created from a scenario project and its package lock state. Current tooling can generate a runner project, build it with Cargo, and execute it through `duan-runner` when the selected packages provide factories.
+Generated runners are thin Rust crates created from a scenario project and its package lock state. Current tooling can generate a runner project, build it with Cargo, and execute it through `duan-exec` when the selected packages provide factories.
 
 Runner generation owns:
 
@@ -285,11 +285,11 @@ The target names are:
 - `duan-catalog`: package item metadata, schemas, collection, and registry.
 - `duan-scenario`: scenario manifest parser and validator.
 - `duan-build`: build-plan facade and generated runner creation, with Cargo build orchestration, cache keys, and delivery build support still pending.
-- `duan-runner`: scenario execution library. The `duan-exec` target name is deferred until the remote repository rename is authorized.
+- `duan-exec`: scenario execution library.
 - `duan-cli`: command line automation.
-- `duan-editor`: visual authoring and inspection application.
+- `duan-editor`: separate visual authoring and inspection repository.
 
-The user-facing `duan` Cargo package is a thin facade crate under `packages/duan/`. It re-exports stable runtime, macro, and authoring APIs. The repository root does not need to be that package.
+The user-facing `duan` Cargo package is a thin facade crate under `crates/duan/`. It re-exports stable runtime, macro, and authoring APIs.
 
 Example packages use `example-*`, not `examples-*`.
 
@@ -298,10 +298,10 @@ Example packages use `example-*`, not `examples-*`.
 The implementation should migrate in coherent, verifiable units:
 
 - Keep current runtime behavior stable while platform APIs mature around it.
-- Keep the repository root free of Cargo workspace assumptions until a shared build/release workflow is actually needed.
+- Treat the core repository as one Cargo workspace with workspace-inherited package metadata and dependencies.
 - Continue consolidating runner generation and build orchestration under `duan-build`; the build-plan facade and runner project writer exist, but cache keys and delivery build hardening are still pending.
-- Keep `duan-runner` until the remote repository rename to `duan-exec` is explicitly authorized.
-- Keep the renamed runtime package and `packages/duan-runtime` directory stable.
+- Keep scenario execution in `duan-exec`; generated runners depend on it directly.
+- Keep the runtime package and `crates/duan-runtime` directory stable.
 - Move flat example scenarios into scenario project directories before package installation and lock files become central.
 - Harden the existing `duan-macros`, `CatalogItem`, and automatic package collection behavior across tests, generated runners, Windows builds, release builds, and linker dead-code elimination.
 
@@ -318,4 +318,4 @@ The implementation should migrate in coherent, verifiable units:
 - `World::step` stays free of string lookup and dynamic package dispatch.
 - Framework crate names are role-based and consistently suffixed.
 - Scenario projects are the working unit for install, lock, assets, runs, build cache, and delivery.
-- The repository root is the product entry, not necessarily a Cargo package or workspace.
+- The core repository is the workspace and product entry; the editor is a separate repository.

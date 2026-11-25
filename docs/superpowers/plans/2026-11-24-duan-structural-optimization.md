@@ -1,5 +1,7 @@
 # DUAN 结构性优化实施计划
 
+> **状态：已被取代。** 仓库拓扑、根 workspace、子模块处理和 `duan-exec` 命名以 `docs/superpowers/specs/2026-11-25-duan-repository-redesign.md` 与 `docs/repository-migration.md` 为准。本文件保留为历史计划和问题背景，不再作为执行依据。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 把 DUAN 从可运行原型收口为可复现、可扩展、可交付的工程基线：唯一用户入口、统一投影契约、闭环输出与构建、单一编辑器契约、可发布包。

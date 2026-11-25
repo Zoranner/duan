@@ -4,7 +4,7 @@ This document defines the package naming rules referenced by [DUAN Platform Long
 
 DUAN uses Cargo packages as the distribution and dependency boundary. Package names need to describe long-lived responsibilities, not current implementation details or temporary scaffolding.
 
-This document defines the target naming system. It is a design target and does not imply every current crate has already been renamed.
+This document describes the current package boundaries in the core workspace and the rules for adding new packages.
 
 ## Naming Rules
 
@@ -17,49 +17,45 @@ This document defines the target naming system. It is a design target and does n
 
 ## Framework Crates
 
-| Target package | Current package | Role |
+| Package | Location | Role |
 | --- | --- | --- |
-| `duan-runtime` | `duan-runtime` in `packages/duan-runtime` | Hot simulation runtime: world, storage, snapshot, entity, domain, event, reaction, scheduler, and command commit. |
-| `duan-macros` | `duan-macros` | Proc macros for component/event derives and item metadata attributes. |
-| `duan` | `duan` in `packages/duan` | Thin user-facing Rust facade crate that re-exports stable runtime, macro, and authoring APIs. |
-| `duan-author` | not present | Optional author-facing facade that re-exports macros and authoring traits when keeping them out of `duan-runtime` is cleaner. Use only if `duan` should stay smaller than the full authoring surface. |
-| `duan-catalog` | `duan-catalog` | Package item metadata, schemas, descriptors, generated cache readers, package item collection, and assembly-time registry. |
-| `duan-scenario` | `duan-scenario` | Scenario manifest parser and structural validator. |
-| `duan-runner` | `duan-runner` in `packages/duan-runner` | Scenario execution library. `preflight` performs planning; `run` performs factory-backed execution. The `duan-exec` rename is deferred until the remote repository rename is authorized and the execution API is settled. |
-| `duan-build` | `duan-build` | Generated runner creation, Cargo build orchestration, build cache keys, and delivery build support. Current `duan-build` owns the build-plan facade and generated runner writer; cache keys and delivery build support are not closed yet. |
-| `duan-cli` | `duan-cli` | CLI Cargo package for command line automation. Its binary command is named `duan`. |
-| `duan-editor` | `duan-editor` | Visual authoring and inspection application. |
+| `duan-runtime` | `crates/duan-runtime` | Hot simulation runtime: world, storage, snapshot, entity, domain, event, reaction, scheduler, and command commit. |
+| `duan-macros` | `crates/duan-macros` | Proc macros for component/event derives and item metadata attributes. |
+| `duan` | `crates/duan` | Thin user-facing Rust facade crate that re-exports stable runtime, macro, and authoring APIs. |
+| `duan-catalog` | `crates/duan-catalog` | Package item metadata, schemas, descriptors, generated cache readers, package item collection, and assembly-time registry. |
+| `duan-scenario` | `crates/duan-scenario` | Scenario manifest parser and structural validator. |
+| `duan-exec` | `crates/duan-exec` | Scenario execution library. `preflight` performs planning; `run` performs factory-backed execution. |
+| `duan-build` | `crates/duan-build` | Generated runner creation, Cargo build orchestration, build cache keys, and delivery build support. Cache keys and delivery build support are not closed yet. |
+| `duan-cli` | `crates/duan-cli` | CLI Cargo package for command line automation. Its binary command is named `duan`. |
+| `@duan/editor` | separate `duan-editor` repository | Visual authoring and inspection application. It consumes generated TypeScript contracts. |
 
-The runtime package name is `duan-runtime`, its library crate is `duan_runtime`, and the source directory is `packages/duan-runtime`. The user-facing `duan` name belongs to the thin Rust facade crate in `packages/duan`. `duan-cli` is the CLI package name, and `duan` is also the CLI binary command name exposed by that package. The repository root does not need to be the facade crate or a Cargo workspace.
+The runtime package name is `duan-runtime`, its library crate is `duan_runtime`, and the source directory is `crates/duan-runtime`. The user-facing `duan` name belongs to the thin Rust facade crate in `crates/duan`. `duan-cli` is the CLI package name, and `duan` is also the CLI binary command name exposed by that package. The core repository is one Cargo workspace; the editor repository is separate.
 
 ## Layering
 
-The target dependency direction is:
+The dependency direction is:
 
 ```text
 duan-runtime
-duan-macros -> duan-catalog
+duan-macros
 duan -> duan-runtime, duan-macros, duan-catalog
 duan-catalog -> duan-runtime, duan-scenario
-duan-runner -> duan-runtime, duan-catalog, duan-scenario
+duan-exec -> duan-runtime, duan-catalog, duan-scenario
 duan-build -> duan-catalog, duan-scenario
-duan-cli -> duan-catalog, duan-scenario, duan-runner, duan-build
-duan-editor -> duan-catalog, duan-scenario, duan-build
+duan-cli -> duan-catalog, duan-scenario, duan-build
+duan-editor -> generated TypeScript contracts
 ```
 
-The current macros emit catalog-facing descriptors and package collection hooks, so `duan-macros` depends on the authoring/catalog contract rather than on runtime behavior alone. `duan-author` is optional. Use it only if re-exporting author-facing macro support directly from `duan` would make the facade too broad or create dependency cycles.
+The macros emit catalog-facing descriptors and package collection hooks without linking the catalog crate. The editor does not depend on Rust crates by path; it consumes JSON and TypeScript artifacts exported from the core repository.
 
-## Current Rename Priorities
+## Current Boundaries
 
-Rename in this order when implementation starts:
-
-- Keep `duan-macros` as the current proc-macro crate and harden diagnostics and generated metadata contracts.
+- Keep `duan-macros` as the proc-macro crate and harden diagnostics and generated metadata contracts.
 - Keep the user-facing `duan` facade as the package author entry point; examples should use explicit `duan::{...}` imports for traits, derives, and attributes, and `duan::catalog::collect_package!()` for package collection.
 - Keep runner generation and build orchestration behind `duan-build`; the crate owns the build-plan facade and generated runner writer.
-- Keep `duan-runner` until the remote repository rename is explicitly authorized; the `duan-exec` target name is recorded but not applied.
-- Keep `packages/duan-runtime` as the runtime implementation directory.
-
-Do not rename all crates in one mechanical commit unless the workspace is already otherwise quiet. Each rename should include dependency updates, docs updates, and verification.
+- Keep scenario execution behind `duan-exec`; generated runners depend on `duan-exec` and instantiate `duan_exec::Executor`.
+- Keep `crates/duan-runtime` as the runtime implementation directory.
+- Keep example packages and runtime demos in the same workspace so one lock file and one verification gate cover them.
 
 ## Example Crates
 
