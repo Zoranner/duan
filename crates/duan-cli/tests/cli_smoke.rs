@@ -91,9 +91,8 @@ packages:
     assert!(main_rs.contains("let registry = duan::catalog::Registry::new()"));
     assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
-    assert!(main_rs.contains(
-        "let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;"
-    ));
+    assert!(main_rs
+        .contains("let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;"));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));
 }
