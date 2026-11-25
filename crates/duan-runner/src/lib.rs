@@ -1,4 +1,4 @@
-//! Planned-only scenario runner.
+//! Scenario execution library.
 
 mod error;
 
@@ -19,6 +19,7 @@ pub struct Runner {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RunReport {
     pub scenario_id: String,
+    /// Number of assembly-plan steps; this is not the simulation step count.
     pub planned_steps: usize,
     pub executed_steps: u64,
     pub simulated_time: f64,
@@ -53,7 +54,7 @@ impl Runner {
         )?)
     }
 
-    pub fn run(&self, manifest: &Manifest) -> RunnerResult<RunReport> {
+    pub fn preflight(&self, manifest: &Manifest) -> RunnerResult<RunReport> {
         let plan = self.plan(manifest)?;
         let executed_steps = executed_steps(manifest.run.as_ref());
 
@@ -67,26 +68,22 @@ impl Runner {
         })
     }
 
-    pub fn run_with_factories(
-        &self,
-        manifest: &Manifest,
-        factories: &FactoryRegistry,
-    ) -> RunnerResult<RunReport> {
+    pub fn run(&self, manifest: &Manifest, factories: &FactoryRegistry) -> RunnerResult<RunReport> {
         let plan = self.plan_for_execution(manifest, factories)?;
         run_execution_plan(manifest, factories, plan)
     }
 }
 
-pub fn run_scenario(scenario: &Manifest, registry: Registry) -> RunnerResult<RunReport> {
-    Runner::new(registry).run(scenario)
+pub fn preflight_scenario(scenario: &Manifest, registry: Registry) -> RunnerResult<RunReport> {
+    Runner::new(registry).preflight(scenario)
 }
 
-pub fn run_scenario_with_factories(
+pub fn run_scenario(
     scenario: &Manifest,
     registry: Registry,
     factories: &FactoryRegistry,
 ) -> RunnerResult<RunReport> {
-    Runner::new(registry).run_with_factories(scenario, factories)
+    Runner::new(registry).run(scenario, factories)
 }
 
 fn run_execution_plan(

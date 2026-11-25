@@ -2,7 +2,7 @@ use duan_catalog::{
     ComponentDescriptor, DomainFactory, EntityDescriptor, EntityFactory, FactoryRegistry, ItemId,
     Package, PackageError, PackageId, ReactionFactory, Registry, Schema,
 };
-use duan_runner::{run_scenario, RunStatus, Runner, RunnerError};
+use duan_runner::{preflight_scenario, RunStatus, Runner, RunnerError};
 use duan_runtime::{
     component_set, domain_set, reality, Domain, DomainContext, Entity, World, WorldBuilder,
 };
@@ -164,7 +164,7 @@ run:
 
     let runner = Runner::new(registry.clone());
     let plan = runner.plan(&manifest).unwrap();
-    let report = run_scenario(&manifest, registry).unwrap();
+    let report = preflight_scenario(&manifest, registry).unwrap();
 
     assert_eq!(plan.steps().len(), 5);
     assert_eq!(report.scenario_id, "tiny_demo");
@@ -194,7 +194,7 @@ domains:
     )
     .unwrap();
 
-    let RunnerError::Package(error) = runner.run(&manifest).unwrap_err() else {
+    let RunnerError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
         panic!("expected package error");
     };
 
@@ -227,7 +227,7 @@ entities:
     )
     .unwrap();
 
-    let RunnerError::Package(error) = runner.run(&manifest).unwrap_err() else {
+    let RunnerError::Package(error) = runner.preflight(&manifest).unwrap_err() else {
         panic!("expected package error");
     };
 
@@ -272,7 +272,7 @@ entities:
     )
     .unwrap();
 
-    let report = runner.run(&manifest).unwrap();
+    let report = runner.preflight(&manifest).unwrap();
     assert_eq!(report.status, RunStatus::PlannedOnly);
 
     let factories = FactoryRegistry::new()
@@ -339,7 +339,7 @@ run:
         .unwrap();
 
     let report = runner
-        .run_with_factories(&manifest, &factories)
+        .run(&manifest, &factories)
         .expect("registered factories should execute runtime world");
 
     assert_eq!(report.status, RunStatus::Executed);

@@ -2,9 +2,10 @@
 name = "duan-runner"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/zoranner/duan-simulate"
-description = "Planned-only DUAN scenario runner and audit report"
+description = "DUAN scenario execution library with preflight planning and factory-backed runs"
 
 [dependencies]
 duan-catalog = { path = "../duan-catalog" }
