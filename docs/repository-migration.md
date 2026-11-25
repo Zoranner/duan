@@ -33,3 +33,7 @@
 ## Cutover Boundary
 
 Local code migration and verification do not authorize remote repository renaming, archival, pushing, tagging, or publishing. Those actions require a separate explicit request.
+
+## Packaging Boundary
+
+`cargo package` succeeds for the leaf framework crates `duan-runtime`, `duan-scenario`, and `duan-macros`. Packaging crates that depend on other internal packages currently stops at registry resolution because `cargo-group` does not yet contain those packages. This is a registry publication-order prerequisite, not a path dependency failure.
