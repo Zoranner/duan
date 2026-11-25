@@ -19,27 +19,27 @@
 组件应先按语义分层：
 
 ```rust
-use duan::{Domain, DomainContext};
+use duan_runtime::{Domain, DomainContext};
 
 #[derive(Clone, Debug, PartialEq)]
 struct DesiredHeading {
     radians: f64,
 }
-duan::intent!(DesiredHeading);
+duan_runtime::intent!(DesiredHeading);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Position {
     x: f64,
     y: f64,
 }
-duan::reality!(Position);
+duan_runtime::reality!(Position);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Velocity {
     vx: f64,
     vy: f64,
 }
-duan::reality!(Velocity);
+duan_runtime::reality!(Velocity);
 ```
 
 `Belief` 只属于实体本地认知，不进入快照；`Intent` 由实体写入，域在 `S1` 读取；`Reality` 由域写入，其他阶段通过稳定快照读取。
@@ -50,9 +50,9 @@ duan::reality!(Velocity);
 struct MotionDomain;
 
 impl Domain for MotionDomain {
-    type Writes = duan::component_set!(Position, Velocity);
-    type Reads = duan::component_set!(DesiredHeading);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(Position, Velocity);
+    type Reads = duan_runtime::component_set!(DesiredHeading);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         let headings: Vec<_> = ctx
@@ -85,7 +85,7 @@ impl Domain for MotionDomain {
 事件用于表达计算结果，而不是隐藏状态修改：
 
 ```rust
-use duan::{EntityId, Event};
+use duan_runtime::{EntityId, Event};
 
 struct OutOfBoundsEvent {
     entity: EntityId,
@@ -100,9 +100,9 @@ impl Event for OutOfBoundsEvent {
 struct BoundaryDomain;
 
 impl Domain for BoundaryDomain {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!(Position);
-    type After = duan::domain_set!(MotionDomain);
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!(Position);
+    type After = duan_runtime::domain_set!(MotionDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let ids: Vec<_> = ctx
@@ -125,7 +125,7 @@ impl Domain for BoundaryDomain {
 Reaction 用于响应事件并产生副作用；Observer 用于只读记录、统计和测试采集。
 
 ```rust
-use duan::{Observer, World};
+use duan_runtime::{Observer, World};
 
 struct LogOutOfBounds;
 
@@ -149,7 +149,7 @@ let world = World::builder()
 推荐每个子系统暴露一个 `install` 函数：
 
 ```rust
-use duan::WorldBuilder;
+use duan_runtime::WorldBuilder;
 
 pub fn install(builder: WorldBuilder) -> WorldBuilder {
     builder

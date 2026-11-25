@@ -1,4 +1,4 @@
-use duan::Event;
+use duan_runtime::Event;
 
 /// 小球与地面碰撞事件
 #[derive(Debug)]

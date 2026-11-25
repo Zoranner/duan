@@ -20,15 +20,15 @@
 //! #[derive(Clone, Default)] pub struct MovementOrder { pub target_x: f64, pub target_y: f64 }
 //! #[derive(Clone, Default)] pub struct Position { pub x: f64, pub y: f64 }
 //!
-//! duan::belief!(SoldierBelief);          // 认知：ComponentKind::Belief，不进入快照
-//! duan::intent!(MovementOrder);          // 意图：ComponentKind::Intent，进入快照
-//! duan::reality!(Position, Velocity);    // 事实：ComponentKind::Reality，进入快照
+//! duan_runtime::belief!(SoldierBelief);          // 认知：ComponentKind::Belief，不进入快照
+//! duan_runtime::intent!(MovementOrder);          // 意图：ComponentKind::Intent，进入快照
+//! duan_runtime::reality!(Position, Velocity);    // 事实：ComponentKind::Reality，进入快照
 //! ```
 //!
 //! 需要手写 `impl` 时，必须显式覆盖 `const KIND`，否则默认为 `Reality`：
 //!
 //! ```rust,ignore
-//! use duan::{Component, ComponentKind, EntityWritable, Belief};
+//! use duan_runtime::{Component, ComponentKind, EntityWritable, Belief};
 //!
 //! #[derive(Clone, Default)]
 //! pub struct SoldierBelief { pub path_index: usize }
@@ -133,9 +133,9 @@ pub trait Contains<T: Component>: ComponentSet {}
 /// # 用法
 ///
 /// ```rust,ignore
-/// type Writes = duan::component_set!(Position, Velocity, Health);
-/// type Reads = duan::component_set!(IntentOrder);
-/// type Empty = duan::component_set!();
+/// type Writes = duan_runtime::component_set!(Position, Velocity, Health);
+/// type Reads = duan_runtime::component_set!(IntentOrder);
+/// type Empty = duan_runtime::component_set!();
 /// ```
 #[macro_export]
 macro_rules! component_set {
@@ -156,8 +156,8 @@ macro_rules! component_set {
 /// # 用法
 ///
 /// ```rust,ignore
-/// duan::belief!(SoldierBelief);
-/// duan::belief!(A, B, C);
+/// duan_runtime::belief!(SoldierBelief);
+/// duan_runtime::belief!(A, B, C);
 /// ```
 #[macro_export]
 macro_rules! belief {

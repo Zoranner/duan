@@ -2,4 +2,4 @@
 #[derive(Debug, Clone)]
 pub struct MissileBody;
 
-duan::reality!(MissileBody);
+duan_runtime::reality!(MissileBody);

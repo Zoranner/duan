@@ -20,4 +20,4 @@ impl Default for Elasticity {
     }
 }
 
-duan::intent!(Elasticity);
+duan_runtime::intent!(Elasticity);

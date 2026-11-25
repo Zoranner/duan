@@ -11,7 +11,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use duan::{Observer, World, WorldBuilder};
+use duan_runtime::{Observer, World, WorldBuilder};
 use free_fall::events::GroundCollisionEvent;
 
 use crate::display::CollisionSnapshot;

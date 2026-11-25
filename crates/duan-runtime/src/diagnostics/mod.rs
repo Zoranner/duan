@@ -11,7 +11,7 @@
 //! # 快速开始
 //!
 //! ```rust,ignore
-//! use duan::diagnostics::{LogSink, LogRecord, LogLevel, LogContext, FramePhase};
+//! use duan_runtime::diagnostics::{LogSink, LogRecord, LogLevel, LogContext, FramePhase};
 //! use std::sync::Arc;
 //!
 //! struct PrintLogger;
@@ -21,7 +21,7 @@
 //!     }
 //! }
 //!
-//! let world = duan::World::builder()
+//! let world = duan_runtime::World::builder()
 //!     .logger(Arc::new(PrintLogger))
 //!     .build();
 //! ```
@@ -205,7 +205,7 @@ impl LogRecord<'_> {
 /// # 示例
 ///
 /// ```rust,ignore
-/// use duan::diagnostics::{LogSink, LogRecord, LogLevel};
+/// use duan_runtime::diagnostics::{LogSink, LogRecord, LogLevel};
 ///
 /// struct StderrLogger;
 ///

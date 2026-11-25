@@ -22,20 +22,20 @@ struct Position {
     x: f64,
     y: f64,
 }
-duan::reality!(Position);
+duan_runtime::reality!(Position);
 
 #[derive(Clone)]
 struct MoveIntent {
     target_x: f64,
     target_y: f64,
 }
-duan::intent!(MoveIntent);
+duan_runtime::intent!(MoveIntent);
 
 #[derive(Clone)]
 struct LocalPlan {
     score: f64,
 }
-duan::belief!(LocalPlan);
+duan_runtime::belief!(LocalPlan);
 ```
 
 ## 组件与域
@@ -44,9 +44,9 @@ duan::belief!(LocalPlan);
 
 ```rust
 impl Domain for MotionDomain {
-    type Reads = duan::component_set!(MoveIntent, Position);
-    type Writes = duan::component_set!(Position);
-    type After = duan::domain_set!();
+    type Reads = duan_runtime::component_set!(MoveIntent, Position);
+    type Writes = duan_runtime::component_set!(Position);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         // ...

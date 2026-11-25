@@ -12,11 +12,11 @@
 //! # 定义事件
 //!
 //! ```rust,ignore
-//! use duan::Event;
+//! use duan_runtime::Event;
 //!
 //! #[derive(Debug)]
 //! pub struct HitEvent {
-//!     pub target_id: duan::EntityId,
+//!     pub target_id: duan_runtime::EntityId,
 //!     pub damage: f64,
 //! }
 //!
@@ -78,10 +78,10 @@ use crate::world::World;
 /// # 示例
 ///
 /// ```rust,ignore
-/// use duan::Event;
+/// use duan_runtime::Event;
 ///
 /// #[derive(Debug)]
-/// pub struct FireEvent { pub shooter_id: duan::EntityId }
+/// pub struct FireEvent { pub shooter_id: duan_runtime::EntityId }
 ///
 /// impl Event for FireEvent {
 ///     fn event_name(&self) -> &'static str { "fire" }

@@ -11,13 +11,13 @@
 struct Health {
     value: f64,
 }
-duan::reality!(Health);
+duan_runtime::reality!(Health);
 
 #[derive(Clone, Debug, PartialEq)]
 struct DesiredSpeed {
     value: f64,
 }
-duan::intent!(DesiredSpeed);
+duan_runtime::intent!(DesiredSpeed);
 ```
 
 - `Belief`：实体本地认知，只能由实体读写，不进入快照。
@@ -61,9 +61,9 @@ impl Entity for Ship {
 struct MotionDomain;
 
 impl Domain for MotionDomain {
-    type Writes = duan::component_set!(Velocity);
-    type Reads = duan::component_set!(DesiredSpeed);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(Velocity);
+    type Reads = duan_runtime::component_set!(DesiredSpeed);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let intents: Vec<_> = ctx

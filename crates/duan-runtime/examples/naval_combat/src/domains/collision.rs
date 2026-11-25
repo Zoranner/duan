@@ -3,7 +3,7 @@
 //! 检测导弹是否抵达目标（近距离碰撞），发出 HitEvent；
 //! 检测导弹是否超出最大射程，发出 MissileExpiredEvent。
 
-use duan::{Domain, DomainContext, EntityId};
+use duan_runtime::{Domain, DomainContext, EntityId};
 
 use crate::components::{Health, MissileBody, Position, SeekerConfig, SeekerState};
 use crate::domains::{CombatDomain, MotionDomain};
@@ -16,9 +16,9 @@ const HIT_RADIUS: f64 = 12.0;
 pub struct CollisionDomain;
 
 impl Domain for CollisionDomain {
-    type Writes = duan::component_set!(Health);
-    type Reads = duan::component_set!(Position, MissileBody, SeekerConfig, SeekerState);
-    type After = duan::domain_set!(MotionDomain, CombatDomain);
+    type Writes = duan_runtime::component_set!(Health);
+    type Reads = duan_runtime::component_set!(Position, MissileBody, SeekerConfig, SeekerState);
+    type After = duan_runtime::domain_set!(MotionDomain, CombatDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         // 从快照中收集导弹列表（有 MissileBody + SeekerConfig）

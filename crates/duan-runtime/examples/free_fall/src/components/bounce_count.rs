@@ -7,4 +7,4 @@ pub struct BounceCount {
     pub count: u32,
 }
 
-duan::belief!(BounceCount);
+duan_runtime::belief!(BounceCount);

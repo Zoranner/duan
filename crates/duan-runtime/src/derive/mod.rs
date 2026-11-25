@@ -24,9 +24,9 @@
 //! 便捷宏声明语义，等价于手写 `impl Component + impl EntityWritable + impl Belief/Intent/Reality`：
 //!
 //! ```rust,ignore
-//! duan::belief!(SoldierBelief);
-//! duan::intent!(MovementOrder);
-//! duan::reality!(Position, Velocity, Health);
+//! duan_runtime::belief!(SoldierBelief);
+//! duan_runtime::intent!(MovementOrder);
+//! duan_runtime::reality!(Position, Velocity, Health);
 //! ```
 //!
 //! # 演进路线

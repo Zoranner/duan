@@ -45,7 +45,7 @@ fn main() {
 
     // ── 构建仿真世界 ───────────────────────────────────────────────────────
     // handlers::install 将所有事件处理器封装为独立模块，通过 .apply() 装配
-    let mut world = duan::World::builder()
+    let mut world = duan_runtime::World::builder()
         .domain(MotionDomain::earth())
         .apply(handlers::install(&simulation_output))
         .build();

@@ -2,4 +2,4 @@
 #[derive(Debug, Clone)]
 pub struct StaticBody;
 
-duan::reality!(StaticBody);
+duan_runtime::reality!(StaticBody);

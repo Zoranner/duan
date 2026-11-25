@@ -10,11 +10,11 @@
 //! # 示例
 //!
 //! ```rust,ignore
-//! use duan::{Entity, EntityContext, Component, Reality};
+//! use duan_runtime::{Entity, EntityContext, Component, Reality};
 //!
 //! #[derive(Clone, Default)]
 //! pub struct Health { pub current: f64, pub max: f64 }
-//! duan::reality!(Health);
+//! duan_runtime::reality!(Health);
 //!
 //! pub struct Soldier;
 //!

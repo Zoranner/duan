@@ -19,13 +19,13 @@
 ## 最小流程
 
 ```rust
-use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
+use duan_runtime::{ComponentBundle, Domain, DomainContext, Entity, World};
 
 #[derive(Clone, Default)]
 struct Position {
     y: f64,
 }
-duan::reality!(Position);
+duan_runtime::reality!(Position);
 
 struct Ball;
 
@@ -38,9 +38,9 @@ impl Entity for Ball {
 struct Gravity;
 
 impl Domain for Gravity {
-    type Writes = duan::component_set!(Position);
-    type Reads = duan::component_set!(Position);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(Position);
+    type Reads = duan_runtime::component_set!(Position);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         let ids: Vec<_> = ctx.entities::<Position>().collect();

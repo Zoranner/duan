@@ -23,27 +23,29 @@ DUAN 适合用作体系仿真、任务推演、调度仿真、规则驱动性能
 
 ```toml
 [dependencies]
-duan = { package = "duan-runtime", version = "0.1" }
+duan-runtime = "0.1"
 ```
 
-当前运行时 Cargo package name 是 `duan-runtime`。上面的写法通过 dependency alias 继续把 library crate/import 暴露为 `duan`，因此手写 runtime 示例仍可使用 `duan::...` 根路径。未来 facade `duan` 将作为外层平台入口，承载 package、scenario project、runner 和 editor 等平台能力。
+当前运行时 Cargo package name 是 `duan-runtime`，library crate 名是 `duan_runtime`。只使用运行时内核的工程按上面的方式依赖，并显式使用 `duan_runtime::...`。
 
-手写 runtime 示例推荐显式导入需要的类型和 trait；宏继续使用 `duan::...` 根路径：
+包作者、场景项目和平台使用者依赖用户 facade `duan`，使用 `duan::...` 获取运行时、authoring 宏和 `duan::catalog`；facade 是当前的外层平台入口，不是未来计划。
+
+手写 runtime 示例推荐显式导入需要的类型和 trait，宏使用 `duan_runtime::...` 根路径：
 
 ```rust
-use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
+use duan_runtime::{ComponentBundle, Domain, DomainContext, Entity, World};
 ```
 
 最小示例：
 
 ```rust
-use duan::{ComponentBundle, Domain, DomainContext, Entity, World};
+use duan_runtime::{ComponentBundle, Domain, DomainContext, Entity, World};
 
 #[derive(Clone, Default)]
 struct Position {
     y: f64,
 }
-duan::reality!(Position);
+duan_runtime::reality!(Position);
 
 struct Ball;
 
@@ -56,9 +58,9 @@ impl Entity for Ball {
 struct Gravity;
 
 impl Domain for Gravity {
-    type Writes = duan::component_set!(Position);
-    type Reads = duan::component_set!(Position);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(Position);
+    type Reads = duan_runtime::component_set!(Position);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         let ids: Vec<_> = ctx.entities::<Position>().collect();

@@ -15,4 +15,4 @@ impl Health {
     }
 }
 
-duan::reality!(Health);
+duan_runtime::reality!(Health);

@@ -1,4 +1,4 @@
-use duan::{EntityId, Event};
+use duan_runtime::{EntityId, Event};
 
 /// 导弹超出射程自毁事件
 #[derive(Debug)]

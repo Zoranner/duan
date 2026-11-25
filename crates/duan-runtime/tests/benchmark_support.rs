@@ -257,7 +257,7 @@ fn benchmark_support_catalogs_cover_runtime_and_synthetic_layers() {
     assert!(synthetic.iter().any(|spec| spec.name == "pipeline_1k"));
     assert!(synthetic.iter().any(|spec| spec.name == "pipeline_10k"));
 
-    let mut world = duan::World::new();
+    let mut world = duan_runtime::World::new();
     support::entities::populate(&mut world, 0);
     support::entities::populate_dirty_intent(&mut world, 0);
     support::entities::populate_lifecycle_churn(&mut world, 0);

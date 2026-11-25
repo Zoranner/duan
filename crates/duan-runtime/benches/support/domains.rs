@@ -2,7 +2,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use duan::{Domain, DomainContext, World, WorldBuilder};
+use duan_runtime::{Domain, DomainContext, World, WorldBuilder};
 
 use super::components::{
     BenchCombatScore, BenchDetection, BenchHealth, BenchIntent, BenchLifecycleScore, BenchMetricA,
@@ -302,9 +302,9 @@ struct RuntimeDomainA {
 }
 
 impl Domain for RuntimeDomainA {
-    type Writes = duan::component_set!(BenchMetricA);
-    type Reads = duan::component_set!(BenchPos, BenchIntent);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(BenchMetricA);
+    type Reads = duan_runtime::component_set!(BenchPos, BenchIntent);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -329,9 +329,9 @@ struct RuntimeDomainB {
 }
 
 impl Domain for RuntimeDomainB {
-    type Writes = duan::component_set!(BenchMetricB);
-    type Reads = duan::component_set!(BenchPos);
-    type After = duan::domain_set!(RuntimeDomainA);
+    type Writes = duan_runtime::component_set!(BenchMetricB);
+    type Reads = duan_runtime::component_set!(BenchPos);
+    type After = duan_runtime::domain_set!(RuntimeDomainA);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -349,9 +349,9 @@ struct RuntimeDomainC {
 }
 
 impl Domain for RuntimeDomainC {
-    type Writes = duan::component_set!(BenchMetricC);
-    type Reads = duan::component_set!(BenchPos);
-    type After = duan::domain_set!(RuntimeDomainB);
+    type Writes = duan_runtime::component_set!(BenchMetricC);
+    type Reads = duan_runtime::component_set!(BenchPos);
+    type After = duan_runtime::domain_set!(RuntimeDomainB);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -369,9 +369,9 @@ struct RuntimeDomainD {
 }
 
 impl Domain for RuntimeDomainD {
-    type Writes = duan::component_set!(BenchMetricD);
-    type Reads = duan::component_set!(BenchPos);
-    type After = duan::domain_set!(RuntimeDomainC);
+    type Writes = duan_runtime::component_set!(BenchMetricD);
+    type Reads = duan_runtime::component_set!(BenchPos);
+    type After = duan_runtime::domain_set!(RuntimeDomainC);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -390,9 +390,9 @@ struct MotionDomain {
 }
 
 impl Domain for MotionDomain {
-    type Writes = duan::component_set!(BenchPos);
-    type Reads = duan::component_set!(BenchPos, BenchVel, BenchIntent);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(BenchPos);
+    type Reads = duan_runtime::component_set!(BenchPos, BenchVel, BenchIntent);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -417,9 +417,9 @@ struct DetectionDomain {
 }
 
 impl Domain for DetectionDomain {
-    type Writes = duan::component_set!(BenchDetection);
-    type Reads = duan::component_set!(BenchPos);
-    type After = duan::domain_set!(MotionDomain);
+    type Writes = duan_runtime::component_set!(BenchDetection);
+    type Reads = duan_runtime::component_set!(BenchPos);
+    type After = duan_runtime::domain_set!(MotionDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         self.counters.bump_domain();
@@ -440,9 +440,9 @@ struct CombatDomain {
 }
 
 impl Domain for CombatDomain {
-    type Writes = duan::component_set!(BenchCombatScore, BenchHealth);
-    type Reads = duan::component_set!(BenchDetection, BenchHealth);
-    type After = duan::domain_set!(DetectionDomain);
+    type Writes = duan_runtime::component_set!(BenchCombatScore, BenchHealth);
+    type Reads = duan_runtime::component_set!(BenchDetection, BenchHealth);
+    type After = duan_runtime::domain_set!(DetectionDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();
@@ -468,9 +468,9 @@ struct LifecycleDomain {
 }
 
 impl Domain for LifecycleDomain {
-    type Writes = duan::component_set!(BenchLifecycleScore);
-    type Reads = duan::component_set!(BenchCombatScore, BenchPos);
-    type After = duan::domain_set!(CombatDomain);
+    type Writes = duan_runtime::component_set!(BenchLifecycleScore);
+    type Reads = duan_runtime::component_set!(BenchCombatScore, BenchPos);
+    type After = duan_runtime::domain_set!(CombatDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         self.counters.bump_domain();

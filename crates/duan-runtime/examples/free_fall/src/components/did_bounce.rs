@@ -7,4 +7,4 @@ pub struct DidBounce {
     pub value: bool,
 }
 
-duan::reality!(DidBounce);
+duan_runtime::reality!(DidBounce);

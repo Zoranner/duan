@@ -13,7 +13,7 @@ use crossterm::{
     style::{Color, Print, ResetColor, SetForegroundColor},
     terminal,
 };
-use duan::EntityId;
+use duan_runtime::EntityId;
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
 

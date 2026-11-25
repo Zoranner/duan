@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use duan::{Event, Observer, Reaction, World};
+use duan_runtime::{Event, Observer, Reaction, World};
 
 use super::domains::BenchCounters;
 

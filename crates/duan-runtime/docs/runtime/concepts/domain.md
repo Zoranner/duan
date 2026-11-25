@@ -18,28 +18,28 @@
 域需要实现 `Domain` trait：
 
 ```rust
-use duan::{Domain, DomainContext};
+use duan_runtime::{Domain, DomainContext};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Position {
     x: f64,
     y: f64,
 }
-duan::reality!(Position);
+duan_runtime::reality!(Position);
 
 #[derive(Clone, Debug, PartialEq)]
 struct Velocity {
     vx: f64,
     vy: f64,
 }
-duan::reality!(Velocity);
+duan_runtime::reality!(Velocity);
 
 struct MotionDomain;
 
 impl Domain for MotionDomain {
-    type Writes = duan::component_set!(Position);
-    type Reads = duan::component_set!(Velocity);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(Position);
+    type Reads = duan_runtime::component_set!(Velocity);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         let ids: Vec<_> = ctx.entities::<Velocity>().collect();
@@ -76,15 +76,15 @@ impl Domain for MotionDomain {
 
 ## 执行顺序
 
-`type After = duan::domain_set!(...)` 声明当前域必须在其他域之后执行。`WorldBuilder::build()` 会构建调度顺序，并在发现循环依赖或写冲突时 panic。
+`type After = duan_runtime::domain_set!(...)` 声明当前域必须在其他域之后执行。`WorldBuilder::build()` 会构建调度顺序，并在发现循环依赖或写冲突时 panic。
 
 ```rust
 struct CollisionDomain;
 
 impl Domain for CollisionDomain {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!(Position);
-    type After = duan::domain_set!(MotionDomain);
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!(Position);
+    type After = duan_runtime::domain_set!(MotionDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         for (_id, _pos) in ctx.each::<Position>() {
@@ -101,7 +101,7 @@ impl Domain for CollisionDomain {
 域可以通过 `ctx.emit(event)` 发出事件。事件在域阶段结束后分发：
 
 ```rust
-use duan::{EntityId, Event};
+use duan_runtime::{EntityId, Event};
 
 struct HitEvent {
     target: EntityId,
@@ -137,7 +137,7 @@ let mut world = World::builder()
 大型项目推荐把一个子系统封装为 `install` 函数：
 
 ```rust
-use duan::WorldBuilder;
+use duan_runtime::WorldBuilder;
 
 pub fn install(builder: WorldBuilder) -> WorldBuilder {
     builder

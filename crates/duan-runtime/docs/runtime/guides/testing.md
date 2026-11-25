@@ -5,15 +5,15 @@
 ## 最小测试结构
 
 ```rust
-use duan::{ComponentBundle, Domain, DomainContext, Entity, EntityContext, World};
+use duan_runtime::{ComponentBundle, Domain, DomainContext, Entity, EntityContext, World};
 
 #[derive(Clone, Debug, PartialEq)]
 struct IntentValue(u32);
-duan::intent!(IntentValue);
+duan_runtime::intent!(IntentValue);
 
 #[derive(Clone, Debug, PartialEq)]
 struct RealityValue(u32);
-duan::reality!(RealityValue);
+duan_runtime::reality!(RealityValue);
 
 struct WriterEntity;
 
@@ -30,9 +30,9 @@ impl Entity for WriterEntity {
 struct MirrorDomain;
 
 impl Domain for MirrorDomain {
-    type Writes = duan::component_set!(RealityValue);
-    type Reads = duan::component_set!(IntentValue);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(RealityValue);
+    type Reads = duan_runtime::component_set!(IntentValue);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let values: Vec<_> = ctx
@@ -66,7 +66,7 @@ fn domain_sees_same_frame_intent_from_entity_phase() {
 ```rust
 use std::sync::{Arc, Mutex};
 
-use duan::{EntityId, Event, Observer, World};
+use duan_runtime::{EntityId, Event, Observer, World};
 
 struct HitEvent {
     target: EntityId,

@@ -1,4 +1,4 @@
-use duan::{EntityId, Event};
+use duan_runtime::{EntityId, Event};
 
 /// 命中事件
 #[derive(Debug)]

@@ -1,5 +1,5 @@
 use criterion::{black_box, criterion_group, criterion_main, Criterion};
-use duan::{EntityId, Storage};
+use duan_runtime::{EntityId, Storage};
 
 mod support;
 

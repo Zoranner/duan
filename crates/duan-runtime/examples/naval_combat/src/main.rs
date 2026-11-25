@@ -13,8 +13,8 @@ mod handlers;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use duan::diagnostics::{FramePhase, LogLevel, LogRecord, LogSink};
-use duan::{EntityId, World};
+use duan_runtime::diagnostics::{FramePhase, LogLevel, LogRecord, LogSink};
+use duan_runtime::{EntityId, World};
 use naval_combat::components::{Faction, Health, Helm, Position, Radar, Velocity, Weapon};
 use naval_combat::domains::{CollisionDomain, CombatDomain, MotionDomain};
 use naval_combat::entities::Ship;

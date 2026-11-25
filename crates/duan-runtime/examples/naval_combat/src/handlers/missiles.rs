@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use duan::{Reaction, World, WorldBuilder};
+use duan_runtime::{Reaction, World, WorldBuilder};
 use naval_combat::components::{
     Faction, MissileBody, Position, SeekerConfig, SeekerState, Velocity,
 };

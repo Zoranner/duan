@@ -2,7 +2,7 @@ use super::components::{
     BenchCombatScore, BenchDetection, BenchHealth, BenchIntent, BenchLifecycleScore, BenchMetricA,
     BenchMetricB, BenchMetricC, BenchMetricD, BenchPos, BenchVel,
 };
-use duan::{ComponentBundle, Entity, EntityContext, World};
+use duan_runtime::{ComponentBundle, Entity, EntityContext, World};
 
 pub struct BenchEntity;
 

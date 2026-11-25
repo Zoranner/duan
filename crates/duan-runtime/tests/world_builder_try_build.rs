@@ -1,16 +1,16 @@
-use duan::prelude::*;
-use duan::WorldBuildError;
+use duan_runtime::prelude::*;
+use duan_runtime::WorldBuildError;
 
 #[derive(Clone)]
 struct SharedReality;
-duan::reality!(SharedReality);
+duan_runtime::reality!(SharedReality);
 
 struct WriterA;
 
 impl Domain for WriterA {
-    type Writes = duan::component_set!(SharedReality);
-    type Reads = duan::component_set!();
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(SharedReality);
+    type Reads = duan_runtime::component_set!();
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, _ctx: &mut DomainContext<Self>, _delta_time: f64) {}
 }
@@ -18,9 +18,9 @@ impl Domain for WriterA {
 struct WriterB;
 
 impl Domain for WriterB {
-    type Writes = duan::component_set!(SharedReality);
-    type Reads = duan::component_set!();
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!(SharedReality);
+    type Reads = duan_runtime::component_set!();
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, _ctx: &mut DomainContext<Self>, _delta_time: f64) {}
 }
@@ -28,9 +28,9 @@ impl Domain for WriterB {
 struct CycleA;
 
 impl Domain for CycleA {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!();
-    type After = duan::domain_set!(CycleB);
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!();
+    type After = duan_runtime::domain_set!(CycleB);
 
     fn compute(&mut self, _ctx: &mut DomainContext<Self>, _delta_time: f64) {}
 }
@@ -38,9 +38,9 @@ impl Domain for CycleA {
 struct CycleB;
 
 impl Domain for CycleB {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!();
-    type After = duan::domain_set!(CycleA);
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!();
+    type After = duan_runtime::domain_set!(CycleA);
 
     fn compute(&mut self, _ctx: &mut DomainContext<Self>, _delta_time: f64) {}
 }

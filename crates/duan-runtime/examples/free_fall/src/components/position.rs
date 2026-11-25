@@ -11,4 +11,4 @@ impl Position {
     }
 }
 
-duan::reality!(Position);
+duan_runtime::reality!(Position);

@@ -25,4 +25,4 @@ impl Weapon {
     }
 }
 
-duan::reality!(Weapon);
+duan_runtime::reality!(Weapon);

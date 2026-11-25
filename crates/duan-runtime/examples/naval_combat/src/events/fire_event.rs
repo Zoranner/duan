@@ -1,4 +1,4 @@
-use duan::{EntityId, Event};
+use duan_runtime::{EntityId, Event};
 
 /// 开火事件
 #[derive(Debug)]

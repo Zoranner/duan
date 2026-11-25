@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use duan::{Observer, Reaction, World, WorldBuilder};
+use duan_runtime::{Observer, Reaction, World, WorldBuilder};
 use naval_combat::components::Health;
 use naval_combat::events::HitEvent;
 

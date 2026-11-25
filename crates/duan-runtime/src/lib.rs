@@ -31,11 +31,11 @@
 //! # 快速开始
 //!
 //! ```rust,ignore
-//! use duan::{ComponentBundle, Domain, DomainContext, Entity, Event, Observer, World};
+//! use duan_runtime::{ComponentBundle, Domain, DomainContext, Entity, Event, Observer, World};
 //!
 //! #[derive(Clone, Default)]
 //! struct Position { pub x: f64, pub y: f64 }
-//! duan::reality!(Position);
+//! duan_runtime::reality!(Position);
 //!
 //! struct Ball;
 //! impl Entity for Ball {
@@ -46,9 +46,9 @@
 //!
 //! struct GravityDomain;
 //! impl Domain for GravityDomain {
-//!     type Writes = duan::component_set!(Position);
-//!     type Reads  = duan::component_set!(Position);
-//!     type After  = duan::domain_set!();
+//!     type Writes = duan_runtime::component_set!(Position);
+//!     type Reads  = duan_runtime::component_set!(Position);
+//!     type After  = duan_runtime::domain_set!();
 //!     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
 //!         let ids: Vec<_> = ctx.each::<Position>().map(|(id, _)| id).collect();
 //!         for id in ids {
@@ -105,9 +105,9 @@
 //!
 //! # 导入路径
 //!
-//! - **手写 runtime 示例**：显式从 `duan::` 导入需要的类型和 trait，宏使用 `duan::...` 根路径
-//! - **高级场景**：直接从 `duan::` 导入定时器、日志、快照等类型
-//! - **专家级**：通过 `duan::diagnostics::*`、`duan::storage::*` 访问内部细节
+//! - **手写 runtime 示例**：显式从 `duan_runtime::` 导入需要的类型和 trait，宏使用 `duan_runtime::...` 根路径
+//! - **高级场景**：直接从 `duan_runtime::` 导入定时器、日志、快照等类型
+//! - **专家级**：通过 `duan_runtime::diagnostics::*`、`duan_runtime::storage::*` 访问内部细节
 
 // ──── 概念模块（pub）────────────────────────────────────────────────────────
 

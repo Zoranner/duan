@@ -13,18 +13,18 @@
 //! # 示例
 //!
 //! ```rust,ignore
-//! use duan::{Domain, DomainContext};
+//! use duan_runtime::{Domain, DomainContext};
 //!
 //! #[derive(Clone, Default)]
 //! pub struct Velocity { pub vx: f64, pub vy: f64 }
-//! duan::reality!(Velocity);
+//! duan_runtime::reality!(Velocity);
 //!
 //! pub struct MotionDomain { pub gravity: f64 }
 //!
 //! impl Domain for MotionDomain {
-//!     type Writes = duan::component_set!(Velocity);
-//!     type Reads = duan::component_set!(Velocity);
-//!     type After = duan::domain_set!();
+//!     type Writes = duan_runtime::component_set!(Velocity);
+//!     type Reads = duan_runtime::component_set!(Velocity);
+//!     type After = duan_runtime::domain_set!();
 //!
 //!     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
 //!         let updates: Vec<_> = ctx
@@ -86,8 +86,8 @@ impl<T> DomainSet for T where T: TypeSet + DomainSetBound {}
 /// # 用法
 ///
 /// ```rust,ignore
-/// type After = duan::domain_set!(MotionDomain, CombatDomain);
-/// type NoDeps = duan::domain_set!();
+/// type After = duan_runtime::domain_set!(MotionDomain, CombatDomain);
+/// type NoDeps = duan_runtime::domain_set!();
 /// ```
 #[macro_export]
 macro_rules! domain_set {

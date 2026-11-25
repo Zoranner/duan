@@ -1,14 +1,14 @@
-use duan::prelude::*;
-use duan::Timer;
+use duan_runtime::prelude::*;
+use duan_runtime::Timer;
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Clone, Debug, PartialEq)]
 struct IntentValue(pub u32);
-duan::intent!(IntentValue);
+duan_runtime::intent!(IntentValue);
 
 #[derive(Clone, Debug, PartialEq)]
 struct RealityValue(pub u32);
-duan::reality!(RealityValue);
+duan_runtime::reality!(RealityValue);
 
 struct IntentEntity;
 
@@ -49,9 +49,9 @@ struct ReadIntentDomain {
 }
 
 impl Domain for ReadIntentDomain {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!(IntentValue);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!(IntentValue);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let seen: Vec<u32> = ctx
@@ -93,9 +93,9 @@ impl Event for SpawnEvent {
 struct EmitDestroyEvent;
 
 impl Domain for EmitDestroyEvent {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!(RealityValue);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!(RealityValue);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let ids: Vec<_> = ctx.entities::<RealityValue>().collect();
@@ -108,9 +108,9 @@ impl Domain for EmitDestroyEvent {
 struct EmitTimerProbeEvent;
 
 impl Domain for EmitTimerProbeEvent {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!(RealityValue);
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!(RealityValue);
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         let ids: Vec<_> = ctx.entities::<RealityValue>().collect();
@@ -123,9 +123,9 @@ impl Domain for EmitTimerProbeEvent {
 struct EmitSpawnEvent;
 
 impl Domain for EmitSpawnEvent {
-    type Writes = duan::component_set!();
-    type Reads = duan::component_set!();
-    type After = duan::domain_set!();
+    type Writes = duan_runtime::component_set!();
+    type Reads = duan_runtime::component_set!();
+    type After = duan_runtime::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, _delta_time: f64) {
         ctx.emit(SpawnEvent);
