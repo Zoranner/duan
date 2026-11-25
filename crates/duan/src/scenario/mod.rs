@@ -1,6 +1,7 @@
 //! Scenario manifest model, YAML loading, and structural validation.
 
 mod error;
+mod lock;
 mod manifest;
 mod validation;
 mod value;
@@ -8,6 +9,9 @@ mod value;
 use std::path::Path;
 
 pub use error::{ManifestError, ValidationError};
+pub use lock::{
+    LockError, LockedPackage, LockedRunner, ScenarioLock, LOCK_FILE_NAME, LOCK_VERSION,
+};
 pub use manifest::*;
 pub use validation::validate_manifest;
 pub use value::Value;

@@ -13,6 +13,9 @@ pub enum CliError {
         source: duan::scenario::ManifestError,
     },
 
+    #[error("scenario lock error: {0}")]
+    ScenarioLock(#[from] duan::scenario::LockError),
+
     #[error(
         "failed to generate runner for scenario `{}` into `{}`: {source}",
         scenario.display(),
@@ -46,6 +49,9 @@ pub enum CliError {
         runner_dir: PathBuf,
         source: Box<crate::build::BuildError>,
     },
+
+    #[error("failed to write build cache key `{path}`: {source}")]
+    CacheKey { path: PathBuf, source: io::Error },
 
     #[error(
         "failed to run generated runner in directory `{}` for scenario `{}`: {source}",

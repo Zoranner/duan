@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand};
 use duan::packages::PackageMetadata;
-use duan::scenario::Manifest;
+use duan::scenario::{Manifest, ScenarioLock};
 
 use crate::build::{
     BuildPlan, BuildProfile, BuildRegistry, BuildRunnerCommand, GeneratedRunner, RunnerBuildPlan,
@@ -124,17 +124,28 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
     );
     let plan = plan.with_dependency_paths(local_dependency_paths(&args.scenario, &manifest)?);
     GeneratedRunner::write(&plan, &output_dir).map_err(|source| CliError::GenerateRunner {
-        scenario: args.scenario,
+        scenario: args.scenario.clone(),
         output_dir: output_dir.clone(),
         source: Box::new(source),
     })?;
+    ScenarioLock::from_manifest(&manifest).write(&args.scenario)?;
     println!("generated: {}", output_dir.display());
     Ok(())
 }
 
 fn run_build(args: BuildArgs) -> Result<()> {
+    let manifest = load_scenario(&args.scenario)?;
+    validate_scenario_lock(&args.scenario, &manifest)?;
     let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
-    build_runner(&runner_dir, args.release)
+    let lock_text = fs::read_to_string(ScenarioLock::path(&args.scenario)).ok();
+    build_runner(&runner_dir, args.release, &manifest, lock_text.as_deref())
+}
+
+fn validate_scenario_lock(scenario: &Path, manifest: &Manifest) -> Result<()> {
+    if let Some(lock) = ScenarioLock::load(scenario)? {
+        lock.validate(manifest)?;
+    }
+    Ok(())
 }
 
 fn resolve_runner_dir(scenario: &Path, explicit: Option<PathBuf>) -> PathBuf {
@@ -192,8 +203,21 @@ fn crate_name_from_package_id(id: &str) -> String {
         .collect()
 }
 
-fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {
+fn build_runner(
+    runner_dir: &Path,
+    release: bool,
+    manifest: &Manifest,
+    lock: Option<&str>,
+) -> Result<()> {
     let profile = BuildProfile::from_release_flag(release);
+    let key = crate::build::cache_key(
+        manifest,
+        profile,
+        &target_triple(),
+        &toolchain_version(),
+        lock,
+    );
+    write_cache_key(runner_dir, &key)?;
     let plan =
         RunnerBuildPlan::new(runner_dir, profile).map_err(|source| CliError::BuildRunner {
             runner_dir: runner_dir.to_path_buf(),
@@ -210,6 +234,34 @@ fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {
     Ok(())
 }
 
+fn target_triple() -> String {
+    std::env::var("CARGO_BUILD_TARGET").unwrap_or_else(|_| "host".to_owned())
+}
+
+fn toolchain_version() -> String {
+    std::process::Command::new("rustc")
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+        .unwrap_or_else(|| "unknown".to_owned())
+}
+
+fn write_cache_key(runner_dir: &Path, key: &str) -> Result<()> {
+    let cache_dir = runner_dir
+        .parent()
+        .and_then(|path| path.parent())
+        .unwrap_or_else(|| Path::new("."))
+        .join("cache");
+    fs::create_dir_all(&cache_dir).map_err(|source| CliError::CacheKey {
+        path: cache_dir.clone(),
+        source,
+    })?;
+    let path = cache_dir.join("build-key");
+    fs::write(&path, format!("{key}\n")).map_err(|source| CliError::CacheKey { path, source })
+}
+
 fn run_deliver(args: DeliverArgs) -> Result<()> {
     deliver_runner(&args.scenario, &args.runner_binary, &args.out)?;
     println!("delivered: {}", args.out.display());
@@ -217,9 +269,19 @@ fn run_deliver(args: DeliverArgs) -> Result<()> {
 }
 
 fn run_generated_runner(args: RunArgs) -> Result<()> {
-    load_scenario(&args.scenario)?;
+    let manifest = load_scenario(&args.scenario)?;
+    validate_scenario_lock(&args.scenario, &manifest)?;
     let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
     let profile = BuildProfile::from_release_flag(args.release);
+    let lock_text = fs::read_to_string(ScenarioLock::path(&args.scenario)).ok();
+    let key = crate::build::cache_key(
+        &manifest,
+        profile,
+        &target_triple(),
+        &toolchain_version(),
+        lock_text.as_deref(),
+    );
+    write_cache_key(&runner_dir, &key)?;
     let plan =
         RunnerBuildPlan::new(&runner_dir, profile).map_err(|source| CliError::RunRunner {
             runner_dir: runner_dir.clone(),

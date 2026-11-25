@@ -17,6 +17,100 @@ fn normalized_path(path: &Path) -> String {
 }
 
 #[test]
+fn runner_generate_writes_scenario_lock() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    path: packages/tiny-motion
+"#,
+    )
+    .expect("write scenario");
+
+    let output = duan()
+        .args([
+            "generate",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan runner generate");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let lock = fs::read_to_string(tempdir.path().join("duan.lock")).expect("read lock");
+    assert!(lock.contains("tiny-motion"));
+    assert!(lock.contains("path:packages/tiny-motion"));
+}
+
+#[test]
+fn build_rejects_stale_scenario_lock() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    let manifest = |version: &str| {
+        format!(
+            r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: {version}
+    registry: duan-private
+"#
+        )
+    };
+    fs::write(&scenario, manifest("0.1.0")).expect("write scenario");
+
+    let generate = duan()
+        .args([
+            "generate",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan runner generate");
+    assert!(
+        generate.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&generate.stderr)
+    );
+
+    fs::write(&scenario, manifest("0.2.0")).expect("rewrite scenario");
+    let build = duan()
+        .args([
+            "build",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan runner build");
+
+    assert!(!build.status.success());
+    assert!(
+        String::from_utf8_lossy(&build.stderr).contains("stale scenario lock"),
+        "stderr: {}",
+        String::from_utf8_lossy(&build.stderr)
+    );
+}
+
+#[test]
 fn scenario_validate_accepts_example_manifest() {
     let scenario = workspace_path("examples/scenarios/free-fall/scenario.duan");
     let scenario_arg = scenario.to_string_lossy().into_owned();
@@ -274,6 +368,19 @@ crate = "demo-package"
 fn runner_build_requires_runner_manifest() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let scenario = tempdir.path().join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    path: packages/tiny-motion
+"#,
+    )
+    .expect("write scenario");
     let scenario_arg = scenario.to_string_lossy().into_owned();
     let runner_dir = tempdir.path().join(".duan").join("build").join("runner");
     let runner_arg = runner_dir.to_string_lossy().into_owned();

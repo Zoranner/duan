@@ -1,5 +1,6 @@
 //! Build planning facade for generated runner projects.
 
+pub mod cache;
 mod runner_project;
 
 use std::collections::BTreeMap;
@@ -15,6 +16,8 @@ use runner_project::{
 };
 
 pub type BuildResult<T> = std::result::Result<T, BuildError>;
+
+pub use cache::cache_key;
 
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
