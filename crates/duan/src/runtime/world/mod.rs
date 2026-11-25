@@ -75,6 +75,7 @@ impl World {
                 extra.apply(id, storage);
             }),
             tick_fn: dispatch_tick::<E>,
+            type_id: E::type_id(),
         })
     }
 
@@ -94,6 +95,7 @@ impl World {
                 f(id).apply(id, storage);
             }),
             tick_fn: dispatch_tick::<E>,
+            type_id: E::type_id(),
         })
     }
 
@@ -169,6 +171,31 @@ impl World {
             .values()
             .filter(|r| r.lifecycle.is_active())
             .count()
+    }
+
+    /// 按 EntityId 升序返回当前存活实体
+    ///
+    /// 遍历顺序固定，宿主侧输出和测试可以依赖该顺序。
+    pub fn entity_ids(&self) -> impl Iterator<Item = EntityId> + '_ {
+        let mut ids: Vec<_> = self
+            .entities
+            .iter()
+            .filter(|(_, record)| record.lifecycle.is_alive())
+            .map(|(id, _)| *id)
+            .collect();
+        ids.sort_unstable();
+        ids.into_iter()
+    }
+
+    /// 读取实体类型标识
+    ///
+    /// 已销毁实体返回 `None`。普通实体返回 Rust 类型全名，
+    /// 使用 `#[entity(id = "...")]` 的实体返回声明的条目 id。
+    pub fn entity_type(&self, id: EntityId) -> Option<&'static str> {
+        self.entities
+            .get(&id)
+            .filter(|record| record.lifecycle.is_alive())
+            .map(|record| record.type_id)
     }
 
     /// 获取日志句柄
@@ -485,6 +512,7 @@ impl World {
                 id,
                 lifecycle: Lifecycle::Active,
                 tick_fn: pending.tick_fn,
+                type_id: pending.type_id,
             },
         );
     }

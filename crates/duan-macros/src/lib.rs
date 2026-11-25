@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
 use proc_macro2::{Span, TokenStream as TokenStream2};
-use quote::{quote, ToTokens};
+use quote::{format_ident, quote, ToTokens};
 use syn::{
     parse_macro_input, parse_quote, Attribute, Data, DeriveInput, Error, Fields, GenericArgument,
     Ident, ImplItem, ItemImpl, LitFloat, LitInt, LitStr, Path, PathArguments, Result, Type,
@@ -138,6 +138,11 @@ fn expand_component_tokens(
     };
     let fields = component_schema_fields(&input.data)?;
     strip_field_attr(&mut input.data, "field");
+    let projection = if kind.value() == "belief" {
+        quote! {}
+    } else {
+        component_projection_tokens(&name, &input.data)?
+    };
     let original = include_input.then(|| quote! { #input });
     let display = item_display_methods(&args);
 
@@ -172,6 +177,7 @@ fn expand_component_tokens(
         }
 
         #component_impl
+        #projection
         ::duan::packages::submit_item!(#name::catalog_item);
     })
 }
@@ -186,6 +192,7 @@ fn expand_event_tokens(
     let id = required_lit(&args.id, "event id")?;
     let original = include_input.then(|| quote! { #input });
     let display = item_display_methods(&args);
+    let projection = event_projection_tokens(&name, &input.data)?;
 
     Ok(quote! {
         #original
@@ -217,6 +224,7 @@ fn expand_event_tokens(
             }
         }
 
+        #projection
         ::duan::packages::submit_item!(#name::catalog_item);
     })
 }
@@ -229,6 +237,12 @@ fn expand_entity(args: TokenStream2, input: ItemImpl) -> MacroOutput {
         let name = type_ident(&ty)?.clone();
         let component_ids = parsed.components.iter().map(item_id_for_path);
         let display = item_display_methods(&parsed);
+        let mut input = input;
+        input.items.push(parse_quote! {
+            fn type_id() -> &'static str {
+                Self::ITEM_ID
+            }
+        });
 
         Ok(quote! {
             #input
@@ -589,6 +603,150 @@ fn parse_field_args(attrs: &[Attribute]) -> Result<FieldArgs> {
         })?;
     }
     Ok(output)
+}
+
+fn component_projection_tokens(name: &Ident, data: &Data) -> Result<TokenStream2> {
+    let projector = format_ident!("__DuanComponentProjectorFor{}", name);
+    let factory = format_ident!(
+        "__duan_component_projector_for_{}",
+        name.to_string().to_lowercase()
+    );
+    let Data::Struct(data) = data else {
+        return Err(Error::new_spanned(
+            name,
+            "Component projection requires a struct",
+        ));
+    };
+    let Fields::Named(fields) = &data.fields else {
+        return Err(Error::new_spanned(
+            name,
+            "Component projection requires named fields",
+        ));
+    };
+    let inserts: Vec<_> = fields
+        .named
+        .iter()
+        .map(|field| {
+            let ident = field.ident.as_ref().expect("named field");
+            let key = ident.to_string();
+            quote! {
+                __mapping.insert(
+                    ::duan::packages::Value::from(#key),
+                    ::duan::packages::ProjectValue::project_value(&__component.#ident),
+                );
+            }
+        })
+        .collect();
+
+    Ok(quote! {
+        #[doc(hidden)]
+        #[allow(non_camel_case_types)]
+        struct #projector;
+
+        impl ::duan::packages::ComponentProjector for #projector {
+            fn item_id(&self) -> &'static str {
+                #name::ITEM_ID
+            }
+
+            fn project(
+                &self,
+                world: &::duan::World,
+                entity: ::duan::EntityId,
+            ) -> ::core::option::Option<::duan::packages::Value> {
+                let __component = world.get::<#name>(entity)?;
+                let mut __fields =
+                    ::duan::packages::Value::Mapping(::core::default::Default::default());
+                if let ::core::option::Option::Some(__mapping) = __fields.as_mapping_mut() {
+                    #(#inserts)*
+                }
+                ::core::option::Option::Some(__fields)
+            }
+        }
+
+        #[doc(hidden)]
+        fn #factory() -> ::std::boxed::Box<dyn ::duan::packages::ComponentProjector> {
+            ::std::boxed::Box::new(#projector)
+        }
+
+        ::duan::packages::__inventory::submit! {
+            ::duan::packages::ProjectionRegistration::component(#factory)
+        }
+    })
+}
+
+fn event_projection_tokens(name: &Ident, data: &Data) -> Result<TokenStream2> {
+    let observer = format_ident!("__DuanEventObserverFor{}", name);
+    let projector = format_ident!("__DuanEventProjectorFor{}", name);
+    let factory = format_ident!(
+        "__duan_event_projector_for_{}",
+        name.to_string().to_lowercase()
+    );
+    let inserts: Vec<_> = match data {
+        Data::Struct(data) => match &data.fields {
+            Fields::Named(fields) => fields
+                .named
+                .iter()
+                .map(|field| {
+                    let ident = field.ident.as_ref().expect("named field");
+                    let key = ident.to_string();
+                    quote! {
+                        __mapping.insert(
+                            ::duan::packages::Value::from(#key),
+                            ::duan::packages::ProjectValue::project_value(&event.#ident),
+                        );
+                    }
+                })
+                .collect(),
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+
+    Ok(quote! {
+        #[doc(hidden)]
+        #[allow(non_camel_case_types)]
+        struct #observer {
+            sink: ::std::sync::Arc<dyn ::duan::packages::EventSink>,
+        }
+
+        impl ::duan::Observer<#name> for #observer {
+            fn observe(&mut self, event: &#name, _world: &::duan::World) {
+                let mut __payload =
+                    ::duan::packages::Value::Mapping(::core::default::Default::default());
+                if let ::core::option::Option::Some(__mapping) = __payload.as_mapping_mut() {
+                    #(#inserts)*
+                }
+                self.sink.record(#name::ITEM_ID, __payload);
+            }
+        }
+
+        #[doc(hidden)]
+        #[allow(non_camel_case_types)]
+        struct #projector;
+
+        impl ::duan::packages::EventProjector for #projector {
+            fn item_id(&self) -> &'static str {
+                #name::ITEM_ID
+            }
+
+            fn install(
+                &self,
+                builder: ::duan::WorldBuilder,
+                sink: ::std::sync::Arc<dyn ::duan::packages::EventSink>,
+            ) -> ::duan::WorldBuilder {
+                builder.observe::<#name>(#observer { sink })
+            }
+        }
+
+        #[doc(hidden)]
+        fn #factory() -> ::std::boxed::Box<dyn ::duan::packages::EventProjector> {
+            ::std::boxed::Box::new(#projector)
+        }
+
+        ::duan::packages::__inventory::submit! {
+            ::duan::packages::ProjectionRegistration::event(#factory)
+        }
+    })
 }
 
 fn primitive_kind(ty: &Type) -> Result<TokenStream2> {

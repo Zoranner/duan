@@ -4,6 +4,7 @@ pub mod factory;
 pub mod id;
 pub mod metadata;
 pub mod package;
+pub mod projection;
 pub mod registry;
 pub mod schema;
 
@@ -20,6 +21,10 @@ pub use package::{
     CatalogItem, ComponentDescriptor, EntityDescriptor, EventDescriptor, ItemDisplayMetadata,
     Package, PackageBuilder, PackageDependency, PackageItem, PackageItemKind,
     PackageItemRegistration, RegistrationDescriptor,
+};
+pub use projection::{
+    ComponentProjector, EventProjector, EventSink, ProjectValue, ProjectionRegistration,
+    ProjectionRegistry,
 };
 pub use registry::Registry;
 pub use schema::{

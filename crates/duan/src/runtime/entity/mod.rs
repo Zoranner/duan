@@ -50,6 +50,17 @@ use id::EntityId;
 /// - [`tick`](Entity::tick)：每帧行为逻辑，通过 [`EntityContext`](context::EntityContext) 访问数据
 /// - [`bundle`](Entity::bundle)：实体生成时的初始组件包
 pub trait Entity: 'static {
+    /// 实体类型标识
+    ///
+    /// 宿主侧内省和输出使用该标识区分实体类型。默认取 Rust 类型全名；
+    /// 使用 `#[entity(id = "...")]` 时由宏覆盖为稳定条目 id。
+    fn type_id() -> &'static str
+    where
+        Self: Sized,
+    {
+        std::any::type_name::<Self>()
+    }
+
     /// 每帧行为逻辑
     ///
     /// 在 Phase 2（Entity Tick）阶段调用，晚于快照冻结、早于域计算。
@@ -135,6 +146,8 @@ pub(crate) struct EntityRecord {
     pub lifecycle: Lifecycle,
     /// 实体类型 tick 函数（通过 dispatch_tick::<E> 保存）
     pub tick_fn: fn(&mut context::EntityContext),
+    /// 实体类型标识
+    pub type_id: &'static str,
 }
 
 /// 泛型 tick 分发函数，将 Entity 类型的 tick 方法适配为函数指针
@@ -152,6 +165,8 @@ pub(crate) struct PendingSpawn {
     pub apply_fn: ApplyFn,
     /// tick 函数
     pub tick_fn: fn(&mut context::EntityContext),
+    /// 实体类型标识
+    pub type_id: &'static str,
 }
 
 impl PendingSpawn {
@@ -159,6 +174,7 @@ impl PendingSpawn {
         Self {
             apply_fn: Box::new(move |id, storage| bundle.apply(id, storage)),
             tick_fn: dispatch_tick::<E>,
+            type_id: E::type_id(),
         }
     }
 }
