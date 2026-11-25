@@ -48,3 +48,8 @@ entities:
 run:
   delta_time: 0.1
   max_time: 5.0
+
+outputs:
+  frames: runs/naval/frames.jsonl
+  events: runs/naval/events.jsonl
+  metrics: runs/naval/metrics.json
