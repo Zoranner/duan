@@ -25,7 +25,7 @@ Current status: `crates/duan` is the only public library. Examples import macros
 
 Package distribution is based on a private Cargo registry. DUAN does not need a separate default package service.
 
-The target editor flow downloads `.crate` packages and reads generated install caches derived from Rust package registration and schema APIs. Source packages do not hand-author `duan.toml` or `schemas/` as facts; those files are cache artifacts for inspection, validation, and delivery packaging. Scenario locks and delivery packaging are implemented; the registry install cache and editor install flow remain open.
+The target editor flow downloads `.crate` packages and reads generated capability manifests derived from Rust package registration and schema APIs. Source packages do not hand-author metadata files as facts; generated manifests are cache artifacts for inspection, validation, and delivery packaging. Registry package installation, scenario locks, and delivery packaging are implemented; the registry install cache, capability manifests, and editor install flow remain open for the second phase.
 
 Generated runners statically link selected Cargo packages. `duan::execution` exposes `preflight()` for planning and `Executor::execute()` for factory-backed execution; generated runners assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
 

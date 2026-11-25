@@ -25,13 +25,13 @@ The same shape applies to product projects outside this repository.
 
 `scenario.duan` is the scenario manifest. It lists package dependencies, domains, reactions, entities, component values, run options, outputs, and experiments.
 
-`duan.lock` records resolved packages, versions, registry or source, checksums when available, selected features, and generated cache versions. It belongs to the scenario project because package resolution is project-specific. `duan generate` writes the lock next to the scenario file; `duan build` and `duan run` reject a lock that no longer matches the declared package set. `duan deliver` requires the lock.
+`duan.lock` is JSON. Its top-level `version` is the lock format version, currently `2`. It records each package's declared `requirement`, the exact resolved `version`, registry or source, checksum when the registry provides one, and selected features. A local path package records only its relative source path and features. The lock belongs to the scenario project because package resolution is project-specific. Run `duan install <scenario>` before the first generate, after changing package requirements, or when the lock is stale. `duan generate` reads the lock and stays offline; `duan build` and `duan run` reject a lock that no longer matches the declared package set. `duan deliver` requires the lock.
 
 `assets/` contains user-managed scenario assets.
 
 `runs/` contains writable run outputs such as frames, events, metrics, logs, and experiment results.
 
-`.duan/packages/` contains installed package cache artifacts. It is tool-managed and must not be confused with source packages.
+`.duan/packages/` will contain installed package cache artifacts in the second phase. It is tool-managed and must not be confused with source packages; the current release does not write this directory.
 
 `.duan/schemas/` contains generated schema and metadata caches for editor, validator, and delivery tooling.
 

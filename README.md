@@ -86,12 +86,15 @@ CLI actions are explicit:
 
 ```text
 duan validate <scenario>
+duan install <scenario>
 duan generate <scenario>
 duan build <scenario>
 duan run <scenario>
 duan inspect <package>
 duan deliver <scenario> --runner-binary <path> --out <dir>
 ```
+
+Run `duan install <scenario>` before the first generate or after changing package requirements. It resolves registry packages and writes `duan.lock`; `duan generate` reads that lock without accessing the network.
 
 `runner` is the generated Cargo project/executable under `.duan/build/runner`; it is not a library module or command group.
 

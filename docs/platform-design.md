@@ -44,14 +44,14 @@ The current repository has these platform pieces in place:
 - `duan::scenario` parses and validates scenario manifests and owns the scenario lock contract.
 - `duan-cli` owns runner generation/build, package inspection, generated runner execution, delivery packaging, and build cache keys.
 - `duan::execution` owns the execution API. `preflight()` performs planning, while `execute()` assembles package factories and steps a runtime `World`.
-- `duan generate` writes `duan.lock` next to the scenario file. `duan build` and `duan run` reject a stale lock. `duan deliver` requires the lock and writes a complete runtime bundle. The installed binary command is named `duan`.
+- `duan install` resolves registry packages and writes `duan.lock` next to the scenario file. `duan generate` reads locked versions and stays offline. `duan build` and `duan run` reject a stale lock. `duan deliver` requires the lock and writes a complete runtime bundle. The installed binary command is named `duan`.
 
 These pieces are not closed as product flows yet:
 
-- package installation from registries as an end-to-end editor or CLI workflow;
 - installed package caches under `.duan/packages/` and their invalidation rules;
-- package-install-driven runner execution as a closed end-to-end workflow;
+- package capability manifests for editor and validator consumption;
 - editor workflows for install, schema-backed editing, build/run, and output inspection;
+- generated runners with more than one configured registry;
 - continued hardening of the `crates/duan/src/runtime` runtime boundary.
 
 ## Package Identity
@@ -85,7 +85,7 @@ Item ids do not include mechanical type path segments such as `component`, `enti
 
 Rust source is the authoring source of truth.
 
-Package authors define components, entities, domains, events, reactions, observers, schema metadata, display metadata, and factories in `src/**`. Generated files such as `duan.toml`, `schemas/**`, and editor metadata caches are install, publish, validation, or delivery artifacts. They are not the hand-authored facts for normal packages.
+Package authors define components, entities, domains, events, reactions, observers, schema metadata, display metadata, and factories in `src/**`. Generated capability manifests and editor metadata caches are install, publish, validation, or delivery artifacts. They are not the hand-authored facts for normal packages.
 
 This matters because duplicate sources of truth make package authoring fragile. A user who adds a component in Rust should not also remember to add the same item to a separate manifest before the framework can see it.
 
@@ -211,21 +211,21 @@ Only package set changes require runner regeneration and rebuild. Changes to ent
 
 DUAN package distribution is based on Cargo registries. DUAN does not need a separate default package download service.
 
-The target install flow is:
+The install flow is:
 
 ```text
-resolve Cargo package
-download or locate crate
-collect package metadata
-generate or read install cache
-update scenario project lock state
-make schemas available to editor and validator
+resolve Cargo packages through cargo metadata and cargo fetch
+write exact versions and checksums to duan.lock
+read locked versions during runner generation
+make schemas available to editor and validator in the second phase
 regenerate runner when package set changes
 ```
 
-The lock file belongs to the scenario project. It records enough information to reproduce package resolution and runner generation: package names, versions, registry/source, checksums when available, selected features, and generated cache versions. Local path packages are recorded with their relative source path and no version.
+`duan install` owns registry resolution and lock writes. It resolves every registry package declared by the scenario, records the declared `requirement`, the exact `version`, source, checksum, and selected features, and leaves local path packages with only their relative source path and features. `duan generate` reads the lock and does not access the network; a registry package without a locked version reports that installation must run first.
 
-`duan generate` writes the lock. Registry package resolution, checksums, and install caches remain target behavior; the current lock covers the package declarations that runner generation already reads.
+The lock file is JSON with top-level `version: 2`. It belongs to the scenario project and records enough information to reproduce package resolution and runner generation: package names, version requirements, exact versions, registry or source, checksums when available, selected features, and configured registry indexes. Registry indexes come from the scenario project's `.cargo/config.toml` and `duan install --registry`; global Cargo configuration and built-in defaults are not used.
+
+The first phase supports one registry in a generated runner. A lock with more than one registry is rejected until generated runners can select registries per package. Installed package caches and package capability manifests remain second-phase work.
 
 ## Editor Boundary
 
@@ -295,10 +295,10 @@ The implementation should migrate in coherent, verifiable units:
 
 - Keep current runtime behavior stable while platform APIs mature around it.
 - Treat the core repository as one Cargo workspace with workspace-inherited package metadata and dependencies.
-- Keep runner generation, build cache keys, and delivery packaging in `duan-cli`; registry install caches remain pending.
+- Keep runner generation, registry installation, build cache keys, and delivery packaging in `duan-cli`; install caches remain pending.
 - Keep scenario execution in `duan::execution`; generated runners depend on it through `duan`.
 - Keep the runtime module and `crates/duan/src/runtime` directory stable.
-- Keep example scenarios as scenario project directories; extend them only when registry package installation becomes a supported workflow.
+- Keep example scenarios as scenario project directories; path packages remain the default examples and registry examples need a reachable registry in verification.
 - Harden the existing `duan-macros`, `CatalogItem`, and automatic package collection behavior across tests, generated runners, Windows builds, release builds, and linker dead-code elimination.
 
 ## Design Rules
