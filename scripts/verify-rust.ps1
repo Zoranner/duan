@@ -6,23 +6,45 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 
-$packages = @(
-    @{ Name = "duan"; Path = "packages/duan"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "duan-runtime"; Path = "packages/duan-runtime"; TestArgs = @("test", "--lib", "--tests", "--all-features"); Doc = $true },
-    @{ Name = "duan-catalog"; Path = "packages/duan-catalog"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "duan-scenario"; Path = "packages/duan-scenario"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "duan-runner"; Path = "packages/duan-runner"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "duan-build"; Path = "packages/duan-build"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "duan-cli"; Path = "packages/duan-cli"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "duan-macros"; Path = "packages/duan-macros"; TestArgs = @("test", "--all-targets", "--all-features"); Doc = $true },
-    @{ Name = "example-free-fall-body"; Path = "examples/packages/free-fall/body"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-free-fall-gravity"; Path = "examples/packages/free-fall/gravity"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-free-fall-scene-objects"; Path = "examples/packages/free-fall/scene-objects"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-naval-combat-engagement"; Path = "examples/packages/naval-combat/engagement"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-naval-combat-fleet-objects"; Path = "examples/packages/naval-combat/fleet-objects"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-naval-combat-maneuver"; Path = "examples/packages/naval-combat/maneuver"; TestArgs = @("test", "--all-targets", "--all-features") },
-    @{ Name = "example-naval-combat-platform"; Path = "examples/packages/naval-combat/platform"; TestArgs = @("test", "--all-targets", "--all-features") }
-)
+$matrixPath = Join-Path $PSScriptRoot "packages.json"
+if (-not (Test-Path $matrixPath)) {
+    throw "Missing package matrix at $matrixPath"
+}
+
+$matrix = Get-Content $matrixPath -Raw | ConvertFrom-Json
+$packages = @($matrix.packages | ForEach-Object {
+    @{
+        Name = $_.name
+        Path = $_.path
+        TestArgs = @($_.test)
+        Doc = [bool]$_.doc
+    }
+})
+
+if ($packages.Count -eq 0) {
+    throw "Package matrix is empty: $matrixPath"
+}
+
+$configuredPaths = @($packages | ForEach-Object { $_.Path })
+$discoveredPaths = @()
+
+foreach ($directory in Get-ChildItem (Join-Path $repoRoot "packages") -Directory) {
+    if (Test-Path (Join-Path $directory.FullName "Cargo.toml")) {
+        $discoveredPaths += "packages/$($directory.Name)"
+    }
+}
+
+foreach ($cargoFile in Get-ChildItem (Join-Path $repoRoot "examples/packages") -Recurse -File -Filter "Cargo.toml") {
+    $relative = $cargoFile.FullName.Substring($repoRoot.Path.Length + 1).Replace('\', '/')
+    $parent = Split-Path $relative -Parent
+    $discoveredPaths += $parent.Replace('\', '/')
+}
+
+$missingFromMatrix = @($discoveredPaths | Where-Object { $_ -notin $configuredPaths })
+$missingFromDisk = @($configuredPaths | Where-Object { $_ -notin $discoveredPaths })
+if ($missingFromMatrix.Count -gt 0 -or $missingFromDisk.Count -gt 0) {
+    throw "Package matrix drift. Not in matrix: $($missingFromMatrix -join ', '); not on disk: $($missingFromDisk -join ', ')"
+}
 
 if ($ListPackages) {
     foreach ($package in $packages) {

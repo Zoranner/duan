@@ -6,7 +6,7 @@ The repository root is a product collection and documentation entry. It is not r
 
 ## Runtime Boundary
 
-The core runtime package is `duan-runtime` and lives in `packages/duan-runtime`. User packages import the `duan` facade crate, which re-exports runtime APIs, authoring macros, and catalog APIs while keeping `duan-runtime` as the hot runtime package.
+The core runtime package is `duan-runtime`, its library crate is `duan_runtime`, and it lives in `packages/duan-runtime`. User packages import the `duan` facade crate, which re-exports runtime APIs, authoring macros, and catalog APIs while keeping `duan-runtime` as the hot runtime package.
 
 `duan-runtime` remains the hot runtime path. It keeps `World::step`, `Belief / Intent / Reality`, `Entity::tick`, `Domain::compute`, `Reaction::react`, storage, snapshots, scheduling, events, and command commit as Rust-first runtime behavior.
 
@@ -27,7 +27,7 @@ Package distribution is based on a private Cargo registry. DUAN does not need a 
 
 The target editor flow downloads `.crate` packages and reads generated install caches derived from Rust package registration and schema APIs. Source packages do not hand-author `duan.toml` or `schemas/` as facts; those files are cache artifacts for inspection, validation, and delivery packaging. This install/cache/lock/editor flow is not closed in the current implementation.
 
-Generated runners statically link selected Cargo packages. `duan-runner` still exposes planned-only preflight through `run()`, and generated runners use `run_with_factories()` to assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
+Generated runners statically link selected Cargo packages. `duan-runner` exposes `preflight()` for planning and `run()` for factory-backed execution; generated runners use `run()` to assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
 
 ## Authoring Surface
 

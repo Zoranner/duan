@@ -20,7 +20,7 @@ The stable split is:
 
 ## Runtime Boundary
 
-The hot runtime package name is `duan-runtime`, and its implementation lives at `packages/duan-runtime`. User packages import the `duan` facade crate, while runtime internals remain in `duan-runtime`.
+The hot runtime package name is `duan-runtime`, its library crate is `duan_runtime`, and its implementation lives at `packages/duan-runtime`. User packages import the `duan` facade crate, while runtime internals remain in `duan-runtime`.
 
 The runtime keeps these concepts as plain Rust:
 
@@ -37,14 +37,14 @@ Platform code may add package-facing assembly hooks around the runtime, but it m
 
 The current repository has these platform pieces in place:
 
-- `packages/duan-runtime` contains the runtime implementation, and its package name is `duan-runtime`.
+- `packages/duan-runtime` contains the runtime implementation; its package name is `duan-runtime` and its library crate is `duan_runtime`.
 - `packages/duan` exists as the user-facing facade crate.
 - `packages/duan-macros` exists and examples import derive and attribute macros through `duan`.
 - Example package entry points currently return `duan::catalog::collect_package!()`.
 - `packages/duan-catalog` owns package metadata, descriptors, registry, factories, and package collection support.
 - `packages/duan-scenario` parses and validates scenario manifests.
 - `packages/duan-build` owns the current build-plan facade and generated runner project writer.
-- `packages/duan-runner` owns the current runner execution API. `run()` still provides planned-only preflight, while generated runners call `run_with_factories()` to assemble and step a runtime `World`.
+- `packages/duan-runner` owns the current runner execution API. `preflight()` performs planning, while `run()` assembles package factories and steps a runtime `World`.
 - `packages/duan-cli` has scenario validation, runner generation/build, package inspection, generated runner execution, and a basic delivery copy command. It is the CLI Cargo package; the installed binary command is named `duan`.
 
 These pieces are not closed as product flows yet:
@@ -285,7 +285,7 @@ The target names are:
 - `duan-catalog`: package item metadata, schemas, collection, and registry.
 - `duan-scenario`: scenario manifest parser and validator.
 - `duan-build`: build-plan facade and generated runner creation, with Cargo build orchestration, cache keys, and delivery build support still pending.
-- `duan-exec`: scenario execution library.
+- `duan-runner`: scenario execution library. The `duan-exec` target name is deferred until the remote repository rename is authorized.
 - `duan-cli`: command line automation.
 - `duan-editor`: visual authoring and inspection application.
 
@@ -300,7 +300,7 @@ The implementation should migrate in coherent, verifiable units:
 - Keep current runtime behavior stable while platform APIs mature around it.
 - Keep the repository root free of Cargo workspace assumptions until a shared build/release workflow is actually needed.
 - Continue consolidating runner generation and build orchestration under `duan-build`; the build-plan facade and runner project writer exist, but cache keys and delivery build hardening are still pending.
-- Introduce `duan-exec` when execution has a real library boundary.
+- Keep `duan-runner` until the remote repository rename to `duan-exec` is explicitly authorized.
 - Keep the renamed runtime package and `packages/duan-runtime` directory stable.
 - Move flat example scenarios into scenario project directories before package installation and lock files become central.
 - Harden the existing `duan-macros`, `CatalogItem`, and automatic package collection behavior across tests, generated runners, Windows builds, release builds, and linker dead-code elimination.

@@ -72,7 +72,7 @@ The repository root is a product and documentation collection. It does not need 
 
 Use `scripts/verify-rust.ps1` for repository-level Rust verification across the framework crates and example packages. The script keeps the root free of Cargo workspace assumptions while still running the review-covered package matrix.
 
-`packages/duan` is the user-facing Cargo entry point. It re-exports the runtime, authoring macros, and catalog APIs. `packages/duan-runtime` contains the runtime implementation and its Cargo package name is `duan-runtime`. `packages/duan-macros` and `packages/duan-catalog` remain internal framework packages behind the facade.
+`packages/duan` is the user-facing Cargo entry point. It re-exports the runtime, authoring macros, and catalog APIs. `packages/duan-runtime` contains the runtime implementation; its Cargo package name is `duan-runtime` and its library crate is `duan_runtime`. `packages/duan-macros` and `packages/duan-catalog` remain internal framework packages behind the facade.
 
 The name boundary is deliberate: `duan` is the Rust facade crate, `duan-cli` is the CLI Cargo package, and the installed command exposed by that package is the `duan` binary.
 
