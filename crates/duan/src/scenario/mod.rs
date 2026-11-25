@@ -10,7 +10,7 @@ use std::path::Path;
 
 pub use error::{ManifestError, ValidationError};
 pub use lock::{
-    LockError, LockedPackage, LockedRunner, ScenarioLock, LOCK_FILE_NAME, LOCK_VERSION,
+    LockError, LockedPackage, ResolvedVersion, ScenarioLock, LOCK_FILE_NAME, LOCK_VERSION,
 };
 pub use manifest::*;
 pub use validation::validate_manifest;

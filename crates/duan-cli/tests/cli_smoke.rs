@@ -17,7 +17,7 @@ fn normalized_path(path: &Path) -> String {
 }
 
 #[test]
-fn runner_generate_writes_scenario_lock() {
+fn runner_generate_does_not_write_scenario_lock() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let out_dir = tempdir.path().join("runner");
     let scenario = tempdir.path().join("scenario.duan");
@@ -50,9 +50,7 @@ packages:
         "stderr: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let lock = fs::read_to_string(tempdir.path().join("duan.lock")).expect("read lock");
-    assert!(lock.contains("tiny-motion"));
-    assert!(lock.contains("path:packages/tiny-motion"));
+    assert!(!tempdir.path().join("duan.lock").exists());
 }
 
 #[test]
@@ -75,6 +73,25 @@ packages:
         )
     };
     fs::write(&scenario, manifest("0.1.0")).expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"{
+  "version": 2,
+  "registries": {
+    "duan-private": "sparse+https://registry.example.test/index/"
+  },
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "0.1.0",
+      "version": "0.1.0",
+      "source": "registry:duan-private",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
+    )
+    .expect("write lock");
 
     let generate = duan()
         .args([
@@ -255,6 +272,23 @@ packages:
 "#,
     )
     .expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"{
+  "version": 2,
+  "registries": {},
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "0.1.0",
+      "version": "0.1.0",
+      "source": "registry:default",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
+    )
+    .expect("write lock");
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
@@ -431,6 +465,15 @@ packages:
 "#,
     )
     .expect("write scenario");
+    let install = duan()
+        .args(["install", &scenario.to_string_lossy()])
+        .output()
+        .expect("run duan install");
+    assert!(
+        install.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&install.stderr)
+    );
     let runner_dir = scenario_dir.join(".duan/build/runner");
     let generate = duan()
         .args([
@@ -494,7 +537,11 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
     fs::write(&scenario, "scenario:\n  id: demo\n  package: demo\n").expect("write scenario");
     fs::write(
         tempdir.path().join("duan.lock"),
-        "version: 1\npackages: []\n",
+        r#"{
+  "version": 2,
+  "registries": {},
+  "packages": []
+}"#,
     )
     .expect("write lock");
 
@@ -558,13 +605,21 @@ packages:
     .expect("write scenario");
     fs::write(
         tempdir.path().join("duan.lock"),
-        r#"
-version: 1
-packages:
-  - id: tiny-motion
-    version: 0.2.0
-    source: registry:duan-private
-"#,
+        r#"{
+  "version": 2,
+  "registries": {
+    "duan-private": "sparse+https://registry.example.test/index/"
+  },
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "0.2.0",
+      "version": "0.2.0",
+      "source": "registry:duan-private",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
     )
     .expect("write stale lock");
 
@@ -593,7 +648,11 @@ fn deliver_error_mentions_scenario_runner_and_out_paths() {
     fs::write(&scenario, "scenario:\n  id: demo\n  package: demo\n").expect("write scenario");
     fs::write(
         tempdir.path().join("duan.lock"),
-        "version: 1\npackages: []\n",
+        r#"{
+  "version": 2,
+  "registries": {},
+  "packages": []
+}"#,
     )
     .expect("write lock");
     let runner_arg = runner.to_string_lossy().into_owned();
@@ -639,6 +698,23 @@ packages:
 "#,
     )
     .expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"{
+  "version": 2,
+  "registries": {},
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "0.1.0",
+      "version": "0.1.0",
+      "source": "registry:default",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
+    )
+    .expect("write lock");
     let runner_dir = tempdir.path().join(".duan").join("build").join("runner");
     let runner_arg = runner_dir.to_string_lossy().into_owned();
     let scenario_arg = scenario.to_string_lossy().into_owned();

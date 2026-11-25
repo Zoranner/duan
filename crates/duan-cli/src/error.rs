@@ -16,6 +16,18 @@ pub enum CliError {
     #[error("scenario lock error: {0}")]
     ScenarioLock(#[from] duan::scenario::LockError),
 
+    #[error("invalid registry option `{value}`; expected NAME=INDEX")]
+    InvalidRegistryOption { value: String },
+
+    #[error("scenario lock `{}` is missing; run `duan install` first", path.display())]
+    MissingInstallLock { path: PathBuf },
+
+    #[error("failed to install packages for scenario `{}`: {source}", scenario.display())]
+    InstallScenario {
+        scenario: PathBuf,
+        source: Box<crate::install::InstallError>,
+    },
+
     #[error(
         "failed to generate runner for scenario `{}` into `{}`: {source}",
         scenario.display(),

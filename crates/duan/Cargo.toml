@@ -19,6 +19,7 @@ ordered-float = { version = "4.0", default-features = false }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 serde_yaml = { package = "serde_yaml_ng", version = "0.10", optional = true }
+semver = { version = "1", optional = true }
 thiserror = { version = "1", optional = true }
 toml = { version = "0.8", optional = true }
 
@@ -30,7 +31,7 @@ trybuild = "1"
 default = ["macros", "scenario", "packages", "execution"]
 
 macros = ["dep:duan-macros"]
-scenario = ["dep:serde", "dep:serde_yaml", "dep:thiserror"]
+scenario = ["dep:serde", "dep:serde_json", "dep:serde_yaml", "dep:semver", "dep:thiserror"]
 packages = ["scenario", "dep:inventory", "dep:serde", "dep:serde_json", "dep:toml"]
 execution = ["packages", "scenario"]
 

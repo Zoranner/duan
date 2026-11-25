@@ -10,6 +10,7 @@ use crate::build::{
     BuildPlan, BuildProfile, BuildRegistry, BuildRunnerCommand, GeneratedRunner, RunnerBuildPlan,
 };
 use crate::error::{CliError, Result};
+use crate::install;
 
 #[derive(Debug, Parser)]
 #[command(name = "duan", version, about = "DUAN platform command line")]
@@ -24,6 +25,7 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 enum Commands {
     Validate(ScenarioPath),
+    Install(InstallArgs),
     Generate(GenerateArgs),
     Build(BuildArgs),
     Run(RunArgs),
@@ -34,6 +36,20 @@ enum Commands {
 #[derive(Debug, Args)]
 struct ScenarioPath {
     scenario: PathBuf,
+}
+
+#[derive(Debug, Args)]
+struct InstallArgs {
+    scenario: PathBuf,
+
+    #[arg(long)]
+    locked: bool,
+
+    #[arg(long)]
+    offline: bool,
+
+    #[arg(long = "registry", value_name = "NAME=INDEX")]
+    registries: Vec<String>,
 }
 
 #[derive(Debug, Args)]
@@ -99,6 +115,7 @@ pub fn run(cli: Cli) -> Result<()> {
 
     match cli.command {
         Some(Commands::Validate(args)) => run_validate(args),
+        Some(Commands::Install(args)) => run_install(args),
         Some(Commands::Generate(args)) => run_generate(args),
         Some(Commands::Build(args)) => run_build(args),
         Some(Commands::Run(args)) => run_generated_runner(args),
@@ -116,6 +133,7 @@ fn run_validate(args: ScenarioPath) -> Result<()> {
 
 fn run_generate(args: GenerateArgs) -> Result<()> {
     let manifest = load_scenario(&args.scenario)?;
+    ensure_scenario_lock(&args.scenario, &manifest)?;
     let output_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
     let plan = BuildPlan::from_manifest(
         &manifest,
@@ -128,24 +146,82 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
         output_dir: output_dir.clone(),
         source: Box::new(source),
     })?;
-    ScenarioLock::from_manifest(&manifest).write(&args.scenario)?;
     println!("generated: {}", output_dir.display());
     Ok(())
 }
 
+fn run_install(args: InstallArgs) -> Result<()> {
+    let manifest = load_scenario(&args.scenario)?;
+    let options = install::InstallOptions {
+        locked: args.locked,
+        offline: args.offline,
+        registry_overrides: parse_registry_overrides(&args.registries)?,
+    };
+    let lock = install::install(
+        &args.scenario,
+        &manifest,
+        &options,
+        &install::CargoResolver::new(),
+    )
+    .map_err(|source| CliError::InstallScenario {
+        scenario: args.scenario.clone(),
+        source: Box::new(source),
+    })?;
+    lock.write(&args.scenario)?;
+    println!("installed: {} packages", lock.packages.len());
+    println!("lock: {}", ScenarioLock::path(&args.scenario).display());
+    Ok(())
+}
+
+fn parse_registry_overrides(values: &[String]) -> Result<BTreeMap<String, String>> {
+    let mut overrides = BTreeMap::new();
+    for value in values {
+        let Some((name, index)) = value.split_once('=') else {
+            return Err(CliError::InvalidRegistryOption {
+                value: value.clone(),
+            });
+        };
+        let name = name.trim();
+        let index = index.trim();
+        if name.is_empty() || index.is_empty() {
+            return Err(CliError::InvalidRegistryOption {
+                value: value.clone(),
+            });
+        }
+        overrides.insert(name.to_owned(), index.to_owned());
+    }
+    Ok(overrides)
+}
+
 fn run_build(args: BuildArgs) -> Result<()> {
     let manifest = load_scenario(&args.scenario)?;
-    validate_scenario_lock(&args.scenario, &manifest)?;
+    ensure_scenario_lock(&args.scenario, &manifest)?;
     let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
     let lock_text = fs::read_to_string(ScenarioLock::path(&args.scenario)).ok();
     build_runner(&runner_dir, args.release, &manifest, lock_text.as_deref())
 }
 
-fn validate_scenario_lock(scenario: &Path, manifest: &Manifest) -> Result<()> {
-    if let Some(lock) = ScenarioLock::load(scenario)? {
-        lock.validate(manifest)?;
+fn validate_scenario_lock(scenario: &Path, manifest: &Manifest) -> Result<Option<ScenarioLock>> {
+    match ScenarioLock::load(scenario)? {
+        Some(lock) => {
+            lock.validate(manifest)?;
+            Ok(Some(lock))
+        }
+        None if manifest
+            .packages
+            .iter()
+            .any(|package| package.path.is_none()) =>
+        {
+            Err(CliError::MissingInstallLock {
+                path: ScenarioLock::path(scenario),
+            })
+        }
+        None => Ok(None),
     }
-    Ok(())
+}
+
+fn ensure_scenario_lock(scenario: &Path, manifest: &Manifest) -> Result<()> {
+    validate_scenario_lock(scenario, manifest).map(|_| ())
 }
 
 fn resolve_runner_dir(scenario: &Path, explicit: Option<PathBuf>) -> PathBuf {
@@ -264,7 +340,7 @@ fn write_cache_key(runner_dir: &Path, key: &str) -> Result<()> {
 
 fn run_deliver(args: DeliverArgs) -> Result<()> {
     let manifest = load_scenario(&args.scenario)?;
-    validate_scenario_lock(&args.scenario, &manifest)?;
+    ensure_scenario_lock(&args.scenario, &manifest)?;
     deliver_runner(&args.scenario, &args.runner_binary, &args.out)?;
     println!("delivered: {}", args.out.display());
     Ok(())
@@ -272,7 +348,7 @@ fn run_deliver(args: DeliverArgs) -> Result<()> {
 
 fn run_generated_runner(args: RunArgs) -> Result<()> {
     let manifest = load_scenario(&args.scenario)?;
-    validate_scenario_lock(&args.scenario, &manifest)?;
+    ensure_scenario_lock(&args.scenario, &manifest)?;
     let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
     let profile = BuildProfile::from_release_flag(args.release);
     let lock_text = fs::read_to_string(ScenarioLock::path(&args.scenario)).ok();

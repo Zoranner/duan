@@ -1,27 +1,26 @@
-version: 1
-packages:
-- id: example-naval-combat
-  version: null
-  source: path:../../packages/naval-combat/engagement
-  checksum: null
-  features: []
-  cache_version: null
-- id: example-naval-core
-  version: null
-  source: path:../../packages/naval-combat/platform
-  checksum: null
-  features: []
-  cache_version: null
-- id: example-naval-fleet
-  version: null
-  source: path:../../packages/naval-combat/fleet-objects
-  checksum: null
-  features: []
-  cache_version: null
-- id: example-naval-motion
-  version: null
-  source: path:../../packages/naval-combat/maneuver
-  checksum: null
-  features: []
-  cache_version: null
-runner: null
+{
+  "version": 2,
+  "registries": {},
+  "packages": [
+    {
+      "id": "example-naval-combat",
+      "source": "path:../../packages/naval-combat/engagement",
+      "features": []
+    },
+    {
+      "id": "example-naval-core",
+      "source": "path:../../packages/naval-combat/platform",
+      "features": []
+    },
+    {
+      "id": "example-naval-fleet",
+      "source": "path:../../packages/naval-combat/fleet-objects",
+      "features": []
+    },
+    {
+      "id": "example-naval-motion",
+      "source": "path:../../packages/naval-combat/maneuver",
+      "features": []
+    }
+  ]
+}
