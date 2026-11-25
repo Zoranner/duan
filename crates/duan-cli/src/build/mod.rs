@@ -250,6 +250,9 @@ impl RunnerBuildPlan {
         if self.profile == BuildProfile::Release {
             args.push(OsString::from("--release"));
         }
+        if self.has_lockfile() {
+            args.push(OsString::from("--locked"));
+        }
 
         args
     }
@@ -264,10 +267,17 @@ impl RunnerBuildPlan {
         if self.profile == BuildProfile::Release {
             args.push(OsString::from("--release"));
         }
+        if self.has_lockfile() {
+            args.push(OsString::from("--locked"));
+        }
 
         args.push(OsString::from("--"));
         args.push(scenario.as_os_str().to_owned());
         args
+    }
+
+    fn has_lockfile(&self) -> bool {
+        self.runner_dir.join("Cargo.lock").is_file()
     }
 }
 

@@ -93,7 +93,7 @@ packages:
     assert!(main_rs.contains("let factories = duan::packages::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
     assert!(main_rs.contains(
-        "let report = duan::execution::Executor::new(registry).execute(&scenario, &factories)?;"
+        "let projections = duan::packages::ProjectionRegistry::from_inventory();"
     ));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));

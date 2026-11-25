@@ -93,20 +93,68 @@ pub(crate) fn write_runner_project(
     validate_project(project)?;
 
     let output_dir = output_dir.as_ref();
+    let project = relativize_project(project, output_dir);
     write_file(
         output_dir.join("Cargo.toml"),
-        render_cargo_toml(project).into_bytes(),
+        render_cargo_toml(&project).into_bytes(),
     )?;
     write_file(
         output_dir.join(".cargo").join("config.toml"),
-        render_cargo_config(project).into_bytes(),
+        render_cargo_config(&project).into_bytes(),
     )?;
     write_file(
         output_dir.join("src").join("main.rs"),
-        render_main_rs(project).into_bytes(),
+        render_main_rs(&project).into_bytes(),
     )?;
 
     Ok(())
+}
+
+fn relativize_project(project: &RunnerProject, output_dir: &Path) -> RunnerProject {
+    let mut project = project.clone();
+    project.scenario_path = relative_path_string(output_dir, Path::new(&project.scenario_path));
+    for dependency in &mut project.dependencies {
+        if let CrateDependencySource::Path { path } = &mut dependency.source {
+            *path = relative_path_string(output_dir, Path::new(path));
+        }
+    }
+    project
+}
+
+fn relative_path_string(from: &Path, to: &Path) -> String {
+    let from = absolute_path(from);
+    let to = absolute_path(to);
+
+    let from_components: Vec<_> = from.components().collect();
+    let to_components: Vec<_> = to.components().collect();
+    if from_components.first() != to_components.first() {
+        return to.as_path().to_string_lossy().replace('\\', "/");
+    }
+    let mut common = 0;
+    while common < from_components.len()
+        && common < to_components.len()
+        && from_components[common] == to_components[common]
+    {
+        common += 1;
+    }
+
+    let mut result = PathBuf::new();
+    for _ in common..from_components.len() {
+        result.push("..");
+    }
+    for component in &to_components[common..] {
+        result.push(component.as_os_str());
+    }
+    result.to_string_lossy().replace('\\', "/")
+}
+
+fn absolute_path(path: &Path) -> PathBuf {
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    std::env::current_dir()
+        .map(|cwd| cwd.join(path))
+        .unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn validate_project(project: &RunnerProject) -> BuildResult<()> {
@@ -245,9 +293,15 @@ fn render_main_rs(project: &RunnerProject) -> String {
         output.push('\n');
     }
 
-    output.push_str(
-        "    let report = duan::execution::Executor::new(registry).execute(&scenario, &factories)?;\n",
-    );
+    output
+        .push_str("    let projections = duan::packages::ProjectionRegistry::from_inventory();\n");
+    output
+        .push_str("    let report = duan::execution::Executor::new(registry).execute_recorded(\n");
+    output.push_str("        &scenario,\n");
+    output.push_str("        &scenario_path,\n");
+    output.push_str("        &factories,\n");
+    output.push_str("        &projections,\n");
+    output.push_str("    )?;\n");
     output.push_str("    println!(\"{report:?}\");\n");
     output.push_str("    Ok(())\n");
     output.push_str("}\n\n");
