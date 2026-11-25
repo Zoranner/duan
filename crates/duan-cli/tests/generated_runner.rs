@@ -188,7 +188,10 @@ fn generated_runner_uses_path_overrides_for_local_development() {
     let repo_root = std::env::current_dir().expect("repo root");
     let mut path_overrides = BTreeMap::new();
     path_overrides.insert("duan".to_string(), repo_root.join("crates/duan"));
-    path_overrides.insert("tiny-motion".to_string(), repo_root.join("packages/tiny-motion"));
+    path_overrides.insert(
+        "tiny-motion".to_string(),
+        repo_root.join("packages/tiny-motion"),
+    );
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenarios/tiny.duan",
