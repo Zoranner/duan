@@ -11,4 +11,4 @@ impl Collider {
     }
 }
 
-duan_runtime::reality!(Collider);
+duan::reality!(Collider);

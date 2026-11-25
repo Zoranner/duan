@@ -14,4 +14,4 @@ impl Faction {
     }
 }
 
-duan_runtime::reality!(Faction);
+duan::reality!(Faction);

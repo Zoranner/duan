@@ -26,10 +26,10 @@ try {
         $scenario = Join-Path $repoRoot "examples/scenarios/$name/scenario.duan"
         $runnerDir = Join-Path $repoRoot "examples/scenarios/$name/.duan/build/runner"
 
-        Invoke-Duan @("scenario", "validate", $scenario) | Out-Null
-        Invoke-Duan @("runner", "generate", $scenario, "--out", $runnerDir) | Out-Null
-        Invoke-Duan @("runner", "build", $runnerDir) | Out-Null
-        $runOutput = Invoke-Duan @("run", $runnerDir, $scenario)
+        Invoke-Duan @("validate", $scenario) | Out-Null
+        Invoke-Duan @("generate", $scenario, "--runner-dir", $runnerDir) | Out-Null
+        Invoke-Duan @("build", $scenario, "--runner-dir", $runnerDir) | Out-Null
+        $runOutput = Invoke-Duan @("run", $scenario, "--runner-dir", $runnerDir)
 
         if ($runOutput -notmatch "status:\s*Executed") {
             throw "scenario $name did not report status: Executed`n$runOutput"

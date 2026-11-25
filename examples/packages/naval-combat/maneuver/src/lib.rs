@@ -9,7 +9,7 @@ pub use package::package;
 use std::collections::BTreeMap;
 
 use duan::{
-    catalog::{DomainFactory, FactoryRegistry, PackageResult, Value},
+    packages::{DomainFactory, FactoryRegistry, PackageResult, Value},
     WorldBuilder,
 };
 

@@ -1,4 +1,4 @@
-use duan_runtime::EntityId;
+use duan::EntityId;
 
 /// 导弹寻的配置（固有属性，生成时确定，之后不再变化）
 ///
@@ -24,7 +24,7 @@ impl SeekerConfig {
     }
 }
 
-duan_runtime::reality!(SeekerConfig);
+duan::reality!(SeekerConfig);
 
 /// 导弹飞行状态（运动过程中累积，由 MotionDomain 权威写入）
 ///
@@ -36,4 +36,4 @@ pub struct SeekerState {
     pub traveled: f64,
 }
 
-duan_runtime::reality!(SeekerState);
+duan::reality!(SeekerState);

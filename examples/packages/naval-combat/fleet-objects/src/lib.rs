@@ -7,7 +7,7 @@ pub use package::package;
 use std::collections::BTreeMap;
 
 use duan::{
-    catalog::{EntityFactory, FactoryRegistry, PackageError, PackageResult, Value},
+    packages::{EntityFactory, FactoryRegistry, PackageError, PackageResult, Value},
     World,
 };
 

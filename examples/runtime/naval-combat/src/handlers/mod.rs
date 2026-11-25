@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use duan_runtime::WorldBuilder;
+use duan::WorldBuilder;
 
 use crate::SimulationOutput;
 

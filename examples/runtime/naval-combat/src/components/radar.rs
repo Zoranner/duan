@@ -10,4 +10,4 @@ impl Radar {
     }
 }
 
-duan_runtime::reality!(Radar);
+duan::reality!(Radar);

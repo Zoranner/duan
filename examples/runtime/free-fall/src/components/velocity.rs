@@ -11,4 +11,4 @@ impl Velocity {
     }
 }
 
-duan_runtime::reality!(Velocity);
+duan::reality!(Velocity);

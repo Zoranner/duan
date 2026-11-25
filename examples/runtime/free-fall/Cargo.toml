@@ -6,5 +6,5 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-duan_runtime.workspace = true
+duan = { path = "../../../crates/duan", default-features = false }
 crossterm = "0.28"

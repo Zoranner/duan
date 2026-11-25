@@ -4,7 +4,7 @@ mod package;
 pub use components::{Faction, Health, Radar};
 pub use package::package;
 
-use duan::catalog::{FactoryRegistry, PackageResult};
+use duan::packages::{FactoryRegistry, PackageResult};
 
 pub fn register_factories(registry: FactoryRegistry) -> PackageResult<FactoryRegistry> {
     Ok(registry)

@@ -7,6 +7,6 @@ publish = false
 include = ["src/**", "README.md"]
 
 [dependencies]
-duan.workspace = true
+duan = { workspace = true, features = ["macros", "packages"] }
 example-naval-motion = { path = "../maneuver" }
 example-naval-core = { path = "../platform" }

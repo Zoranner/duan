@@ -1,0 +1,65 @@
+name: Publish crate
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Cargo package to publish
+        required: true
+        type: string
+      version:
+        description: Version that must match Cargo metadata
+        required: true
+        type: string
+    secrets:
+      registry_token:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_REGISTRIES_DUAN_PRIVATE_INDEX: ${{ vars.DUAN_REGISTRY_INDEX }}
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cargo-publish
+    env:
+      CARGO_REGISTRIES_DUAN_PRIVATE_TOKEN: ${{ secrets.registry_token }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.98.0
+
+      - name: Check registry configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${CARGO_REGISTRIES_DUAN_PRIVATE_INDEX:-}"
+          test -n "${CARGO_REGISTRIES_DUAN_PRIVATE_TOKEN:-}"
+
+      - name: Validate package version
+        shell: bash
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          metadata="$(cargo metadata --no-deps --format-version 1)"
+          package_version="$(printf '%s' "$metadata" | jq -r --arg package "$PACKAGE" '.packages[] | select(.name == $package) | .version')"
+          test -n "$package_version"
+          test "$package_version" = "$VERSION"
+
+      - name: Publish ${{ inputs.package }}
+        shell: bash
+        env:
+          PACKAGE: ${{ inputs.package }}
+        run: cargo publish -p "$PACKAGE" --registry duan-private --locked

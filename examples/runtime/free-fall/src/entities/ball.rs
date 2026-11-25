@@ -1,4 +1,4 @@
-use duan_runtime::{ComponentBundle, Entity, EntityContext};
+use duan::{ComponentBundle, Entity, EntityContext};
 
 use crate::components::{BounceCount, DidBounce, Elasticity};
 

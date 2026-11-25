@@ -1,4 +1,4 @@
-use duan_runtime::{Entity, EntityContext};
+use duan::{Entity, EntityContext};
 
 use crate::components::{Faction, Health, Helm, Position, Radar, Velocity};
 

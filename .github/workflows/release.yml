@@ -1,0 +1,80 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duan-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify
+    uses: ./.github/workflows/verify.yml
+
+  prepare:
+    name: Prepare release
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.98.0
+
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_version="${GITHUB_REF_NAME#v}"
+          [[ "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+
+          metadata="$(cargo metadata --no-deps --format-version 1)"
+          for package in duan-macros duan duan-cli; do
+            package_version="$(printf '%s' "$metadata" | jq -r --arg package "$package" '.packages[] | select(.name == $package) | .version')"
+            test -n "$package_version"
+            test "$package_version" = "$tag_version"
+          done
+
+          echo "version=$tag_version" >> "$GITHUB_OUTPUT"
+
+  publish-duan-macros:
+    name: Publish duan-macros
+    needs: prepare
+    uses: ./.github/workflows/publish-crate.yml
+    with:
+      package: duan-macros
+      version: ${{ needs.prepare.outputs.version }}
+    secrets:
+      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}
+
+  publish-duan:
+    name: Publish duan
+    needs: publish-duan-macros
+    uses: ./.github/workflows/publish-crate.yml
+    with:
+      package: duan
+      version: ${{ needs.prepare.outputs.version }}
+    secrets:
+      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}
+
+  publish-duan-cli:
+    name: Publish duan-cli
+    needs: publish-duan
+    uses: ./.github/workflows/publish-crate.yml
+    with:
+      package: duan-cli
+      version: ${{ needs.prepare.outputs.version }}
+    secrets:
+      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}

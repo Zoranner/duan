@@ -5,7 +5,7 @@
 //! - 对射程内的敌方目标发出 FireEvent
 //! - 检测已死亡的舰船，发出 ShipDestroyedEvent
 
-use duan_runtime::{Domain, DomainContext, EntityId};
+use duan::{Domain, DomainContext, EntityId};
 
 use crate::components::{Faction, Health, Position, Radar, Weapon};
 use crate::domains::MotionDomain;
@@ -15,9 +15,9 @@ use crate::events::{FireEvent, ShipDestroyedEvent};
 pub struct CombatDomain;
 
 impl Domain for CombatDomain {
-    type Writes = duan_runtime::component_set!(Weapon);
-    type Reads = duan_runtime::component_set!(Position, Faction, Radar, Health);
-    type After = duan_runtime::domain_set!(MotionDomain);
+    type Writes = duan::component_set!(Weapon);
+    type Reads = duan::component_set!(Position, Faction, Radar, Health);
+    type After = duan::domain_set!(MotionDomain);
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         // ── 1. 更新武器冷却 ────────────────────────────────────────────────

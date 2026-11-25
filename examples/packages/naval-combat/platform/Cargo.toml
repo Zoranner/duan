@@ -7,4 +7,4 @@ publish = false
 include = ["src/**", "README.md"]
 
 [dependencies]
-duan.workspace = true
+duan = { workspace = true, features = ["macros", "packages"] }

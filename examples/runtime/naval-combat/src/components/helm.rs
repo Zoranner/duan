@@ -23,4 +23,4 @@ impl Helm {
     }
 }
 
-duan_runtime::intent!(Helm);
+duan::intent!(Helm);

@@ -20,7 +20,7 @@
 //! `Position` 和 `Velocity`，因此它们必须属于同一个权威域。
 //! 将它们硬拆为两个域会引发调度器写冲突（Scheduler write-conflict panic）。
 
-use duan_runtime::{Domain, DomainContext};
+use duan::{Domain, DomainContext};
 
 use crate::components::{Collider, DidBounce, Elasticity, Position, StaticBody, Velocity};
 use crate::events::GroundCollisionEvent;
@@ -37,10 +37,10 @@ impl MotionDomain {
 }
 
 impl Domain for MotionDomain {
-    type Writes = duan_runtime::component_set!(Position, Velocity, DidBounce);
+    type Writes = duan::component_set!(Position, Velocity, DidBounce);
     /// Reads 同时包含 Reality（Collider / StaticBody）和 Intent（Elasticity）
-    type Reads = duan_runtime::component_set!(Collider, StaticBody, Elasticity);
-    type After = duan_runtime::domain_set!();
+    type Reads = duan::component_set!(Collider, StaticBody, Elasticity);
+    type After = duan::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         let gravity = self.gravity;

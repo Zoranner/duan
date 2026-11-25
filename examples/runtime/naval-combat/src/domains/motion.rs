@@ -5,7 +5,7 @@
 //! 2. **位置积分**：对所有有**事实** `Velocity` 的实体做欧拉积分
 //! 3. **导弹里程**：累计**事实** `SeekerState` 的飞行距离
 
-use duan_runtime::{Domain, DomainContext};
+use duan::{Domain, DomainContext};
 
 use crate::components::{Helm, Position, SeekerState, Velocity};
 
@@ -13,9 +13,9 @@ use crate::components::{Helm, Position, SeekerState, Velocity};
 pub struct MotionDomain;
 
 impl Domain for MotionDomain {
-    type Writes = duan_runtime::component_set!(Position, Velocity, SeekerState);
-    type Reads = duan_runtime::component_set!(Helm);
-    type After = duan_runtime::domain_set!();
+    type Writes = duan::component_set!(Position, Velocity, SeekerState);
+    type Reads = duan::component_set!(Helm);
+    type After = duan::domain_set!();
 
     fn compute(&mut self, ctx: &mut DomainContext<Self>, delta_time: f64) {
         // ── 1. 舰船转向（读意图 Helm，写事实 Velocity）──────────────────────

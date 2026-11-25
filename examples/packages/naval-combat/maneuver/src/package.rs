@@ -1,5 +1,5 @@
-use duan::catalog::Package;
+use duan::packages::Package;
 
 pub fn package() -> Package {
-    duan::catalog::collect_package!()
+    duan::packages::collect_package!()
 }
