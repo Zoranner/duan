@@ -124,7 +124,7 @@ duan install <scenario> [--locked] [--offline] [--registry <name>=<index>]
 - `--offline`：只用 Cargo 本地缓存，缺包直接报错
 - `--registry`：补充或覆盖清单里未写索引的仓库
 
-registry 索引按顺序解析：场景项目的 `.cargo/config.toml`，命令行 `--registry`，Cargo 全局配置。都找不到时报错，不内置默认地址。
+registry 索引只从场景项目的 `.cargo/config.toml` 和命令行 `--registry` 解析。都找不到时报错，不读取 Cargo 全局配置，也不内置默认地址。这样锁里的仓库配置总是完整的。
 
 `generate` 的行为调整：
 
@@ -133,6 +133,8 @@ registry 索引按顺序解析：场景项目的 `.cargo/config.toml`，命令�
 - 用锁里的 `registries` 写运行器的 `.cargo/config.toml`
 - 不再重写已存在的锁，只有 `install` 写锁
 - 不再需要 `--registry-name` 和 `--registry-index`，仓库配置从锁读取
+
+第一期运行器只写一个注册表配置。锁里出现多个注册表时 `generate` 直接报错，等运行器支持多仓库后再放开。
 
 `validate` 保持结构校验，不访问网络。
 
@@ -240,6 +242,7 @@ cargo run --quiet
 
 约定：
 
+- 顶层 `version` 是清单格式版本，包版本位于 `package.version`
 - 空的条目组保留为空数组
 - 字段类型只允许 `bool`，`integer`，`float` 和 `text`
 - 不记录包级展示名，包 id 是稳定标识
