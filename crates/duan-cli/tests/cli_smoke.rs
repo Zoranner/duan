@@ -413,6 +413,78 @@ fn runner_build_rejects_missing_path_argument() {
 }
 
 #[test]
+fn deliver_packages_complete_bundle() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let scenario_dir = tempdir.path().join("project");
+    fs::create_dir_all(&scenario_dir).expect("scenario dir");
+    let scenario = scenario_dir.join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    path: packages/tiny-motion
+"#,
+    )
+    .expect("write scenario");
+    let runner_dir = scenario_dir.join(".duan/build/runner");
+    let generate = duan()
+        .args([
+            "generate",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &runner_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan runner generate");
+    assert!(
+        generate.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&generate.stderr)
+    );
+
+    let runner_binary = tempdir.path().join("runner.exe");
+    fs::write(&runner_binary, b"runner").expect("write runner binary");
+    fs::write(scenario_dir.join("LICENSE"), "MIT\n").expect("write license");
+    fs::create_dir_all(scenario_dir.join("schemas")).expect("schemas dir");
+    fs::write(scenario_dir.join("schemas/component.json"), "{}\n").expect("write schema");
+    fs::create_dir_all(scenario_dir.join("assets")).expect("assets dir");
+    fs::write(scenario_dir.join("assets/terrain.json"), "{}\n").expect("write asset");
+
+    let out_dir = tempdir.path().join("bundle");
+    let deliver = duan()
+        .args([
+            "deliver",
+            &scenario.to_string_lossy(),
+            "--runner-binary",
+            &runner_binary.to_string_lossy(),
+            "--out",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan deliver");
+
+    assert!(
+        deliver.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&deliver.stderr)
+    );
+    assert!(out_dir.join("runner.exe").is_file());
+    assert!(out_dir.join("scenario/scenario.duan").is_file());
+    assert!(out_dir.join("duan.lock").is_file());
+    assert!(out_dir.join("LICENSE").is_file());
+    assert!(out_dir.join("schemas/component.json").is_file());
+    assert!(out_dir.join("scenario/assets/terrain.json").is_file());
+    assert!(out_dir.join("runs").is_dir());
+    let readme = fs::read_to_string(out_dir.join("README.md")).expect("read delivery readme");
+    assert!(readme.contains("DUAN"));
+}
+
+#[test]
 fn deliver_copies_runner_scenario_and_writes_readme() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let runner = tempdir.path().join("runner.exe");
@@ -420,6 +492,11 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
     let out_dir = tempdir.path().join("delivery");
     fs::write(&runner, "runner-binary").expect("write runner");
     fs::write(&scenario, "scenario: demo").expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        "version: 1\npackages: []\n",
+    )
+    .expect("write lock");
 
     let runner_arg = runner.to_string_lossy().into_owned();
     let scenario_arg = scenario.to_string_lossy().into_owned();

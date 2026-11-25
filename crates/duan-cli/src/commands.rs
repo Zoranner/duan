@@ -347,6 +347,48 @@ fn deliver_runner(scenario: &Path, runner: &Path, out_dir: &Path) -> Result<()> 
             source,
         }
     })?;
+    let lock_path = ScenarioLock::path(scenario);
+    if !lock_path.is_file() {
+        return Err(CliError::MissingScenarioLock { path: lock_path });
+    }
+    fs::copy(&lock_path, out_dir.join("duan.lock")).map_err(|source| CliError::DeliverAsset {
+        path: lock_path.clone(),
+        out_dir: out_dir.to_path_buf(),
+        source,
+    })?;
+    if let Some(license) = license_source(scenario) {
+        fs::copy(&license, out_dir.join("LICENSE")).map_err(|source| CliError::DeliverAsset {
+            path: license.clone(),
+            out_dir: out_dir.to_path_buf(),
+            source,
+        })?;
+    }
+    let schemas = scenario
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("schemas");
+    if schemas.is_dir() {
+        copy_dir_all(&schemas, &out_dir.join("schemas")).map_err(|source| {
+            CliError::DeliverAsset {
+                path: schemas.clone(),
+                out_dir: out_dir.to_path_buf(),
+                source,
+            }
+        })?;
+    }
+    let assets = scenario
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("assets");
+    if assets.is_dir() {
+        copy_dir_all(&assets, &scenario_dir.join("assets")).map_err(|source| {
+            CliError::DeliverAsset {
+                path: assets.clone(),
+                out_dir: out_dir.to_path_buf(),
+                source,
+            }
+        })?;
+    }
     fs::write(
         out_dir.join("README.md"),
         delivery_readme(
@@ -361,6 +403,34 @@ fn deliver_runner(scenario: &Path, runner: &Path, out_dir: &Path) -> Result<()> 
         source,
     })?;
 
+    Ok(())
+}
+
+fn license_source(scenario: &Path) -> Option<PathBuf> {
+    let mut current = scenario.parent();
+    while let Some(dir) = current {
+        let candidate = dir.join("LICENSE");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        current = dir.parent();
+    }
+
+    let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../duan/LICENSE");
+    bundled.is_file().then_some(bundled)
+}
+
+fn copy_dir_all(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir_all(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), target)?;
+        }
+    }
     Ok(())
 }
 

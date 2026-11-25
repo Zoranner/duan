@@ -89,4 +89,18 @@ pub enum CliError {
         out_dir: PathBuf,
         source: io::Error,
     },
+
+    #[error("scenario lock `{}` is missing; run generate first", path.display())]
+    MissingScenarioLock { path: PathBuf },
+
+    #[error(
+        "failed to copy delivery asset `{}` into `{}`: {source}",
+        path.display(),
+        out_dir.display()
+    )]
+    DeliverAsset {
+        path: PathBuf,
+        out_dir: PathBuf,
+        source: io::Error,
+    },
 }
