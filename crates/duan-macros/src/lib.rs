@@ -389,7 +389,9 @@ fn parse_item_args_tokens(tokens: TokenStream2) -> Result<ItemArgs> {
 fn parse_item_attr(attr: &Attribute, output: &mut ItemArgs) -> Result<()> {
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("id") {
-            output.id = Some(meta.value()?.parse()?);
+            let id: LitStr = meta.value()?.parse()?;
+            validate_item_id_segment(&id)?;
+            output.id = Some(id);
         } else if meta.path.is_ident("label") {
             output.label = Some(meta.value()?.parse()?);
         } else if meta.path.is_ident("description") {
@@ -423,6 +425,28 @@ fn parse_item_attr(attr: &Attribute, output: &mut ItemArgs) -> Result<()> {
         }
         Ok(())
     })
+}
+
+fn validate_item_id_segment(id: &LitStr) -> Result<()> {
+    let value = id.value();
+    let valid = !value.is_empty()
+        && !value.starts_with('-')
+        && !value.ends_with('-')
+        && !value.contains("--")
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'));
+
+    if valid {
+        return Ok(());
+    }
+
+    Err(syn::Error::new(
+        id.span(),
+        format!(
+            "invalid item id `{value}`; expected a lowercase kebab-case segment using a-z, 0-9, and single hyphens"
+        ),
+    ))
 }
 
 fn item_display_methods(args: &ItemArgs) -> Vec<TokenStream2> {

@@ -2,6 +2,7 @@
 name = "duan-macros"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.98"
 description = "DUAN authoring proc macros"
 license = "MIT"
 repository = "https://github.com/zoranner/duan-simulate"

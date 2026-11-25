@@ -1,0 +1,5 @@
+error: invalid item id `position 2`; expected a lowercase kebab-case segment using a-z, 0-9, and single hyphens
+ --> tests/ui/invalid_id.rs:4:18
+  |
+4 | #[component(id = "position 2", kind = "reality")]
+  |                  ^^^^^^^^^^^^
