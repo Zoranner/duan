@@ -78,6 +78,29 @@ fn generated_runner_writes_project_via_build_plan() {
 }
 
 #[test]
+fn generated_runner_removes_stale_lockfile() {
+    let manifest = tiny_manifest();
+    let plan = BuildPlan::from_manifest(
+        &manifest,
+        "scenarios/tiny.duan",
+        BuildRegistry::new(
+            "duan-private",
+            "sparse+https://registry.example.test/index/",
+        ),
+    );
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    fs::write(
+        tempdir.path().join("Cargo.lock"),
+        "stale lock from an earlier runner",
+    )
+    .expect("write stale lock");
+
+    GeneratedRunner::write(&plan, tempdir.path()).expect("write runner");
+
+    assert!(!tempdir.path().join("Cargo.lock").exists());
+}
+
+#[test]
 fn runner_build_uses_locked_when_lockfile_exists() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     fs::write(

@@ -28,6 +28,10 @@ pub enum BuildError {
         path: PathBuf,
         source: io::Error,
     },
+    RemoveRunnerLock {
+        path: PathBuf,
+        source: io::Error,
+    },
     MissingRunnerManifest {
         runner_dir: PathBuf,
         manifest_path: PathBuf,
@@ -420,6 +424,11 @@ impl fmt::Display for BuildError {
                 "failed to write generated runner file {}: {source}",
                 path.display()
             ),
+            Self::RemoveRunnerLock { path, source } => write!(
+                f,
+                "failed to remove stale runner lock {}: {source}",
+                path.display()
+            ),
             Self::MissingRunnerManifest {
                 runner_dir,
                 manifest_path,
@@ -447,6 +456,7 @@ impl std::error::Error for BuildError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::WriteRunnerFile { source, .. } => Some(source),
+            Self::RemoveRunnerLock { source, .. } => Some(source),
             Self::BuildRunnerStart { source, .. } => Some(source),
             Self::InvalidRunnerProject(_)
             | Self::MissingRunnerManifest { .. }

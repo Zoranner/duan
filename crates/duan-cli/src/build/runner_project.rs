@@ -94,6 +94,7 @@ pub(crate) fn write_runner_project(
 
     let output_dir = output_dir.as_ref();
     let project = relativize_project(project, output_dir);
+    remove_stale_lock(output_dir)?;
     write_file(
         output_dir.join("Cargo.toml"),
         render_cargo_toml(&project).into_bytes(),
@@ -108,6 +109,15 @@ pub(crate) fn write_runner_project(
     )?;
 
     Ok(())
+}
+
+fn remove_stale_lock(output_dir: &Path) -> BuildResult<()> {
+    let path = output_dir.join("Cargo.lock");
+    match fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(source) => Err(BuildError::RemoveRunnerLock { path, source }),
+    }
 }
 
 fn relativize_project(project: &RunnerProject, output_dir: &Path) -> RunnerProject {
