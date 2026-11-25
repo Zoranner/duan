@@ -3,14 +3,61 @@ name = "duan"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "User-facing facade crate for DUAN simulation authoring"
+description = "DUAN simulation platform library"
 license.workspace = true
 repository.workspace = true
+keywords = ["simulation", "domain-driven", "ecs"]
+categories = ["simulation", "game-development"]
 
 [lib]
 name = "duan"
 
 [dependencies]
-duan_runtime.workspace = true
-duan-catalog.workspace = true
-duan-macros.workspace = true
+duan-macros = { workspace = true, optional = true }
+inventory = { version = "0.3", optional = true }
+ordered-float = { version = "4.0", default-features = false }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+serde_yaml = { version = "0.9", optional = true }
+thiserror = { version = "1", optional = true }
+toml = { version = "0.8", optional = true }
+
+[dev-dependencies]
+criterion = "0.5"
+trybuild = "1"
+
+[features]
+default = ["macros", "scenario", "packages", "execution"]
+
+macros = ["dep:duan-macros"]
+scenario = ["dep:serde", "dep:serde_yaml", "dep:thiserror"]
+packages = ["scenario", "dep:inventory", "dep:serde", "dep:serde_json", "dep:toml"]
+execution = ["packages", "scenario"]
+
+[[bench]]
+name = "world_step_bench"
+harness = false
+
+[[bench]]
+name = "runtime_world_bench"
+harness = false
+
+[[bench]]
+name = "micro_storage_bench"
+harness = false
+
+[[bench]]
+name = "micro_snapshot_bench"
+harness = false
+
+[[bench]]
+name = "micro_event_bench"
+harness = false
+
+[[bench]]
+name = "micro_command_bench"
+harness = false
+
+[[bench]]
+name = "synthetic_pipeline_bench"
+harness = false

@@ -14,7 +14,7 @@ struct FacadeStarted;
 fn facade_root_exposes_runtime_catalog_and_authoring_macros() {
     let _world = duan::World::builder().build();
 
-    let package = duan::catalog::collect_package!();
+    let package = duan::packages::collect_package!();
     let item_ids: Vec<_> = package
         .items()
         .iter()
@@ -26,13 +26,13 @@ fn facade_root_exposes_runtime_catalog_and_authoring_macros() {
     assert_eq!(FacadeStarted.event_name(), "duan/facade-started");
     assert!(matches!(
         FacadePosition::catalog_item(),
-        duan::catalog::PackageItemKind::Component(_)
+        duan::packages::PackageItemKind::Component(_)
     ));
 }
 
 #[test]
 fn facade_supports_explicit_imports_without_prelude() {
-    use duan::{catalog, Component as ComponentTrait, Event as EventTrait, World};
+    use duan::{packages, Component as ComponentTrait, Event as EventTrait, World};
 
     fn assert_component<T: ComponentTrait>() {}
     fn assert_event<T: EventTrait>() {}
@@ -44,6 +44,6 @@ fn facade_supports_explicit_imports_without_prelude() {
     assert_eq!(FacadeStarted.event_name(), "duan/facade-started");
     assert!(matches!(
         FacadePosition::catalog_item(),
-        catalog::PackageItemKind::Component(_)
+        packages::PackageItemKind::Component(_)
     ));
 }
