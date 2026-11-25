@@ -59,11 +59,11 @@ duan run scenario.duan
 
 文件名保持 `duan.lock`，内容改为 JSON。
 
-锁是生成物，字段是结构化的，JSON 解析和比对都直接。文件名不变，避免每个引用点改名，内容格式由 `format_version` 判定。
+锁是生成物，字段是结构化的，JSON 解析和比对都直接。文件名不变，避免每个引用点改名，内容格式由顶层 `version` 判定，包版本位于 `packages[].version`。
 
 ```json
 {
-  "format_version": 2,
+  "version": 2,
   "registries": {
     "duan-private": "sparse+https://registry.example.com/api/v1/crates/"
   },
@@ -205,7 +205,7 @@ cargo run --quiet
 
 ```json
 {
-  "format_version": 1,
+  "version": 1,
   "package": {
     "id": "example-freefall-physics",
     "version": "0.1.0"
