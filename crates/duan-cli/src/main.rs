@@ -1,11 +1,8 @@
-mod commands;
-mod error;
-
 use std::process::ExitCode;
 
 use clap::Parser;
 
-use crate::commands::Cli;
+use duan_cli::commands::{self, Cli};
 
 fn main() -> ExitCode {
     match commands::run(Cli::parse()) {

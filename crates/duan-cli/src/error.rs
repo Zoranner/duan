@@ -10,7 +10,7 @@ pub enum CliError {
     #[error("failed to load scenario `{}`: {source}", path.display())]
     LoadScenario {
         path: PathBuf,
-        source: duan_scenario::ManifestError,
+        source: duan::scenario::ManifestError,
     },
 
     #[error(
@@ -21,13 +21,13 @@ pub enum CliError {
     GenerateRunner {
         scenario: PathBuf,
         output_dir: PathBuf,
-        source: Box<duan_build::BuildError>,
+        source: Box<crate::build::BuildError>,
     },
 
     #[error("failed to inspect package path `{}`: {source}", path.display())]
     ReadPackage {
         path: PathBuf,
-        source: Box<duan_catalog::PackageError>,
+        source: Box<duan::packages::PackageError>,
     },
 
     #[error(
@@ -44,7 +44,7 @@ pub enum CliError {
     #[error("failed to build runner in directory `{}`: {source}", runner_dir.display())]
     BuildRunner {
         runner_dir: PathBuf,
-        source: Box<duan_build::BuildError>,
+        source: Box<crate::build::BuildError>,
     },
 
     #[error(
@@ -55,7 +55,7 @@ pub enum CliError {
     RunRunner {
         runner_dir: PathBuf,
         scenario: PathBuf,
-        source: Box<duan_build::BuildError>,
+        source: Box<crate::build::BuildError>,
     },
 
     #[error(

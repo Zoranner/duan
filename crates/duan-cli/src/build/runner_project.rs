@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::{BuildError, BuildResult};
+use crate::build::{BuildError, BuildResult};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct RunnerProject {
@@ -23,6 +23,8 @@ pub(crate) struct RegistryConfig {
 pub(crate) struct CrateDependency {
     pub(crate) name: String,
     pub(crate) source: CrateDependencySource,
+    pub(crate) features: Vec<String>,
+    pub(crate) default_features: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -43,6 +45,8 @@ impl CrateDependency {
                 version: version.into(),
                 registry: registry.into(),
             },
+            features: Vec::new(),
+            default_features: true,
         }
     }
 
@@ -50,7 +54,22 @@ impl CrateDependency {
         Self {
             name: name.into(),
             source: CrateDependencySource::Path { path: path.into() },
+            features: Vec::new(),
+            default_features: true,
         }
+    }
+
+    pub(crate) fn with_features(mut self, features: &[&str]) -> Self {
+        self.features = features
+            .iter()
+            .map(|feature| (*feature).to_owned())
+            .collect();
+        self
+    }
+
+    pub(crate) fn without_default_features(mut self) -> Self {
+        self.default_features = false;
+        self
     }
 }
 
@@ -136,7 +155,7 @@ fn render_cargo_toml(project: &RunnerProject) -> String {
     output.push_str("[workspace]\n\n");
     output.push_str("[dependencies]\n");
 
-    for dependency in sorted_dependencies_with_exec(project) {
+    for dependency in sorted_dependencies(project) {
         output.push_str(&render_dependency(&dependency));
         output.push('\n');
     }
@@ -145,13 +164,33 @@ fn render_cargo_toml(project: &RunnerProject) -> String {
 }
 
 fn render_dependency(dependency: &CrateDependency) -> String {
+    let mut options = Vec::new();
+    if !dependency.default_features {
+        options.push("default-features = false".to_owned());
+    }
+    if !dependency.features.is_empty() {
+        let features = dependency
+            .features
+            .iter()
+            .map(|feature| format!("{:?}", feature))
+            .collect::<Vec<_>>()
+            .join(", ");
+        options.push(format!("features = [{}]", features));
+    }
+
     match &dependency.source {
-        CrateDependencySource::Registry { version, registry } => format!(
-            "{} = {{ version = {:?}, registry = {:?} }}",
-            dependency.name, version, registry
-        ),
+        CrateDependencySource::Registry { version, registry } => {
+            let mut fields = vec![
+                format!("version = {:?}", version),
+                format!("registry = {:?}", registry),
+            ];
+            fields.extend(options);
+            format!("{} = {{ {} }}", dependency.name, fields.join(", "))
+        }
         CrateDependencySource::Path { path } => {
-            format!("{} = {{ path = {:?} }}", dependency.name, path)
+            let mut fields = vec![format!("path = {:?}", path)];
+            fields.extend(options);
+            format!("{} = {{ {} }}", dependency.name, fields.join(", "))
         }
     }
 }
@@ -174,14 +213,14 @@ fn render_main_rs(project: &RunnerProject) -> String {
         "        .unwrap_or_else(|| PathBuf::from({:?}));\n\n",
         project.scenario_path
     ));
-    output.push_str("    let scenario = duan_scenario::load_from_path(&scenario_path)?;\n");
+    output.push_str("    let scenario = duan::scenario::load_from_path(&scenario_path)?;\n");
 
     let installs = sorted_installs(&project.installs);
     if installs.is_empty() {
-        output.push_str("    let registry = duan::catalog::Registry::new();\n\n");
-        output.push_str("    let factories = duan::catalog::FactoryRegistry::new();\n\n");
+        output.push_str("    let registry = duan::packages::Registry::new();\n\n");
+        output.push_str("    let factories = duan::packages::FactoryRegistry::new();\n\n");
     } else {
-        output.push_str("    let registry = duan::catalog::Registry::new()\n");
+        output.push_str("    let registry = duan::packages::Registry::new()\n");
         for (index, install) in installs.iter().enumerate() {
             let suffix = if index + 1 == installs.len() {
                 "?;"
@@ -196,7 +235,7 @@ fn render_main_rs(project: &RunnerProject) -> String {
         }
         output.push('\n');
 
-        output.push_str("    let factories = duan::catalog::FactoryRegistry::new();\n");
+        output.push_str("    let factories = duan::packages::FactoryRegistry::new();\n");
         for install in &installs {
             output.push_str(&format!(
                 "    let factories = {}::register_factories(factories)?;\n",
@@ -207,7 +246,7 @@ fn render_main_rs(project: &RunnerProject) -> String {
     }
 
     output.push_str(
-        "    let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;\n",
+        "    let report = duan::execution::Executor::new(registry).execute(&scenario, &factories)?;\n",
     );
     output.push_str("    println!(\"{report:?}\");\n");
     output.push_str("    Ok(())\n");
@@ -215,18 +254,8 @@ fn render_main_rs(project: &RunnerProject) -> String {
     output
 }
 
-fn sorted_dependencies_with_exec(project: &RunnerProject) -> Vec<CrateDependency> {
+fn sorted_dependencies(project: &RunnerProject) -> Vec<CrateDependency> {
     let mut sorted = project.dependencies.clone();
-    if !sorted
-        .iter()
-        .any(|dependency| dependency.name == "duan-exec")
-    {
-        sorted.push(CrateDependency::registry(
-            "duan-exec",
-            project.version.clone(),
-            project.registry.name.clone(),
-        ));
-    }
     sorted.sort_by(|left, right| left.name.cmp(&right.name));
     sorted
 }

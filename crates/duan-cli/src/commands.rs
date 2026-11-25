@@ -3,12 +3,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand};
-use duan_build::{
+use duan::packages::PackageMetadata;
+use duan::scenario::Manifest;
+
+use crate::build::{
     BuildPlan, BuildProfile, BuildRegistry, BuildRunnerCommand, GeneratedRunner, RunnerBuildPlan,
 };
-use duan_catalog::PackageMetadata;
-use duan_scenario::Manifest;
-
 use crate::error::{CliError, Result};
 
 #[derive(Debug, Parser)]
@@ -23,36 +23,12 @@ pub struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    Scenario {
-        #[command(subcommand)]
-        command: ScenarioCommand,
-    },
-    Runner {
-        #[command(subcommand)]
-        command: RunnerCommand,
-    },
-    Package {
-        #[command(subcommand)]
-        command: PackageCommand,
-    },
-    Run(RunArgs),
-    Deliver(DeliverArgs),
-}
-
-#[derive(Debug, Subcommand)]
-enum ScenarioCommand {
     Validate(ScenarioPath),
-}
-
-#[derive(Debug, Subcommand)]
-enum RunnerCommand {
-    Generate(RunnerGenerateArgs),
-    Build(RunnerBuildArgs),
-}
-
-#[derive(Debug, Subcommand)]
-enum PackageCommand {
+    Generate(GenerateArgs),
+    Build(BuildArgs),
+    Run(RunArgs),
     Inspect(PackageInspectArgs),
+    Deliver(DeliverArgs),
 }
 
 #[derive(Debug, Args)]
@@ -61,11 +37,11 @@ struct ScenarioPath {
 }
 
 #[derive(Debug, Args)]
-struct RunnerGenerateArgs {
+struct GenerateArgs {
     scenario: PathBuf,
 
     #[arg(long)]
-    out: Option<PathBuf>,
+    runner_dir: Option<PathBuf>,
 
     #[arg(long, default_value = "duan-private")]
     registry_name: String,
@@ -78,8 +54,11 @@ struct RunnerGenerateArgs {
 }
 
 #[derive(Debug, Args)]
-struct RunnerBuildArgs {
-    runner_dir: PathBuf,
+struct BuildArgs {
+    scenario: PathBuf,
+
+    #[arg(long)]
+    runner_dir: Option<PathBuf>,
 
     #[arg(long)]
     release: bool,
@@ -90,7 +69,7 @@ struct DeliverArgs {
     scenario: PathBuf,
 
     #[arg(long)]
-    runner: PathBuf,
+    runner_binary: PathBuf,
 
     #[arg(long)]
     out: PathBuf,
@@ -98,9 +77,10 @@ struct DeliverArgs {
 
 #[derive(Debug, Args)]
 struct RunArgs {
-    runner_dir: PathBuf,
-
     scenario: PathBuf,
+
+    #[arg(long)]
+    runner_dir: Option<PathBuf>,
 
     #[arg(long)]
     release: bool,
@@ -118,51 +98,47 @@ pub fn run(cli: Cli) -> Result<()> {
     }
 
     match cli.command {
-        Some(Commands::Scenario { command }) => run_scenario(command),
-        Some(Commands::Runner { command }) => run_runner(command),
-        Some(Commands::Package { command }) => run_package(command),
+        Some(Commands::Validate(args)) => run_validate(args),
+        Some(Commands::Generate(args)) => run_generate(args),
+        Some(Commands::Build(args)) => run_build(args),
         Some(Commands::Run(args)) => run_generated_runner(args),
+        Some(Commands::Inspect(args)) => run_inspect(args),
         Some(Commands::Deliver(args)) => run_deliver(args),
         None => Ok(()),
     }
 }
 
-fn run_scenario(command: ScenarioCommand) -> Result<()> {
-    match command {
-        ScenarioCommand::Validate(args) => {
-            load_scenario(&args.scenario)?;
-            println!("valid: {}", args.scenario.display());
-            Ok(())
-        }
-    }
+fn run_validate(args: ScenarioPath) -> Result<()> {
+    load_scenario(&args.scenario)?;
+    println!("valid: {}", args.scenario.display());
+    Ok(())
 }
 
-fn run_runner(command: RunnerCommand) -> Result<()> {
-    match command {
-        RunnerCommand::Generate(args) => {
-            let manifest = load_scenario(&args.scenario)?;
-            let output_dir = args
-                .out
-                .unwrap_or_else(|| default_runner_output(&args.scenario));
-            let plan = BuildPlan::from_manifest(
-                &manifest,
-                &args.scenario,
-                BuildRegistry::new(args.registry_name, args.registry_index),
-            );
-            let plan =
-                plan.with_dependency_paths(local_dependency_paths(&args.scenario, &manifest)?);
-            GeneratedRunner::write(&plan, &output_dir).map_err(|source| {
-                CliError::GenerateRunner {
-                    scenario: args.scenario,
-                    output_dir: output_dir.clone(),
-                    source: Box::new(source),
-                }
-            })?;
-            println!("generated: {}", output_dir.display());
-            Ok(())
-        }
-        RunnerCommand::Build(args) => build_runner(&args.runner_dir, args.release),
-    }
+fn run_generate(args: GenerateArgs) -> Result<()> {
+    let manifest = load_scenario(&args.scenario)?;
+    let output_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
+    let plan = BuildPlan::from_manifest(
+        &manifest,
+        &args.scenario,
+        BuildRegistry::new(args.registry_name, args.registry_index),
+    );
+    let plan = plan.with_dependency_paths(local_dependency_paths(&args.scenario, &manifest)?);
+    GeneratedRunner::write(&plan, &output_dir).map_err(|source| CliError::GenerateRunner {
+        scenario: args.scenario,
+        output_dir: output_dir.clone(),
+        source: Box::new(source),
+    })?;
+    println!("generated: {}", output_dir.display());
+    Ok(())
+}
+
+fn run_build(args: BuildArgs) -> Result<()> {
+    let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
+    build_runner(&runner_dir, args.release)
+}
+
+fn resolve_runner_dir(scenario: &Path, explicit: Option<PathBuf>) -> PathBuf {
+    explicit.unwrap_or_else(|| default_runner_output(scenario))
 }
 
 fn default_runner_output(scenario: &Path) -> PathBuf {
@@ -191,11 +167,6 @@ fn local_dependency_paths(
     if !paths.is_empty() {
         let package_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
         paths.insert("duan".to_string(), package_dir.join("../duan"));
-        paths.insert("duan-exec".to_string(), package_dir.join("../duan-exec"));
-        paths.insert(
-            "duan-scenario".to_string(),
-            package_dir.join("../duan-scenario"),
-        );
     }
     Ok(paths)
 }
@@ -240,16 +211,18 @@ fn build_runner(runner_dir: &Path, release: bool) -> Result<()> {
 }
 
 fn run_deliver(args: DeliverArgs) -> Result<()> {
-    deliver_runner(&args.scenario, &args.runner, &args.out)?;
+    deliver_runner(&args.scenario, &args.runner_binary, &args.out)?;
     println!("delivered: {}", args.out.display());
     Ok(())
 }
 
 fn run_generated_runner(args: RunArgs) -> Result<()> {
+    load_scenario(&args.scenario)?;
+    let runner_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
     let profile = BuildProfile::from_release_flag(args.release);
     let plan =
-        RunnerBuildPlan::new(&args.runner_dir, profile).map_err(|source| CliError::RunRunner {
-            runner_dir: args.runner_dir.clone(),
+        RunnerBuildPlan::new(&runner_dir, profile).map_err(|source| CliError::RunRunner {
+            runner_dir: runner_dir.clone(),
             scenario: args.scenario.clone(),
             source: Box::new(source),
         })?;
@@ -257,16 +230,12 @@ fn run_generated_runner(args: RunArgs) -> Result<()> {
         .run_scenario(&args.scenario)
         .run()
         .map_err(|source| CliError::RunRunner {
-            runner_dir: args.runner_dir.clone(),
+            runner_dir: runner_dir.clone(),
             scenario: args.scenario.clone(),
             source: Box::new(source),
         })?;
 
-    println!(
-        "ran: {} {}",
-        args.runner_dir.display(),
-        args.scenario.display()
-    );
+    println!("ran: {}", args.scenario.display());
     Ok(())
 }
 
@@ -346,33 +315,29 @@ fn delivery_readme(runner_name: impl AsRef<str>, scenario_name: impl AsRef<str>)
     )
 }
 
-fn run_package(command: PackageCommand) -> Result<()> {
-    match command {
-        PackageCommand::Inspect(args) => {
-            let (metadata, base_path) =
-                PackageMetadata::load_with_base_path(&args.path).map_err(|source| {
-                    CliError::ReadPackage {
-                        path: args.path.clone(),
-                        source: Box::new(source),
-                    }
-                })?;
-            metadata
-                .validate_schema_files(&base_path)
-                .map_err(|source| CliError::ReadPackage {
-                    path: args.path.clone(),
-                    source: Box::new(source),
-                })?;
-            println!("package: {}", metadata.package_id());
-            println!("version: {}", metadata.package_version());
-            println!("crate: {}", metadata.rust_crate());
-            println!("provides: {}", metadata.provides_count());
-            Ok(())
-        }
-    }
+fn run_inspect(args: PackageInspectArgs) -> Result<()> {
+    let (metadata, base_path) =
+        PackageMetadata::load_with_base_path(&args.path).map_err(|source| {
+            CliError::ReadPackage {
+                path: args.path.clone(),
+                source: Box::new(source),
+            }
+        })?;
+    metadata
+        .validate_schema_files(&base_path)
+        .map_err(|source| CliError::ReadPackage {
+            path: args.path.clone(),
+            source: Box::new(source),
+        })?;
+    println!("package: {}", metadata.package_id());
+    println!("version: {}", metadata.package_version());
+    println!("crate: {}", metadata.rust_crate());
+    println!("provides: {}", metadata.provides_count());
+    Ok(())
 }
 
 fn load_scenario(path: &Path) -> Result<Manifest> {
-    duan_scenario::load_from_path(path).map_err(|source| CliError::LoadScenario {
+    duan::scenario::load_from_path(path).map_err(|source| CliError::LoadScenario {
         path: path.to_path_buf(),
         source,
     })

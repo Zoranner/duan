@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 
-use duan_scenario::Manifest;
+use duan::scenario::Manifest;
 use runner_project::{
     write_runner_project, CrateDependency, PackageInstall, RegistryConfig, RunnerProject,
 };
@@ -139,11 +139,7 @@ impl BuildPlan {
     }
 
     fn to_runner_project(&self) -> BuildResult<RunnerProject> {
-        let mut dependencies = vec![
-            self.framework_dependency("duan"),
-            self.framework_dependency("duan-exec"),
-            self.framework_dependency("duan-scenario"),
-        ];
+        let mut dependencies = vec![self.duan_dependency()];
         let mut installs = Vec::new();
 
         for package in &self.package_dependencies {
@@ -164,10 +160,13 @@ impl BuildPlan {
         })
     }
 
-    fn framework_dependency(&self, crate_name: &str) -> CrateDependency {
-        self.path_dependency(crate_name).unwrap_or_else(|| {
-            CrateDependency::registry(crate_name, &self.version, self.registry.name())
-        })
+    fn duan_dependency(&self) -> CrateDependency {
+        self.path_dependency("duan")
+            .unwrap_or_else(|| {
+                CrateDependency::registry("duan", &self.version, self.registry.name())
+            })
+            .with_features(&["execution"])
+            .without_default_features()
     }
 
     fn package_dependency(&self, package: &PackageDependency) -> BuildResult<CrateDependency> {

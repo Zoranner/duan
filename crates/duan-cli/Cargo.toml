@@ -12,11 +12,13 @@ name = "duan"
 path = "src/main.rs"
 doc = false
 
+[lib]
+name = "duan_cli"
+path = "src/lib.rs"
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-duan-build.workspace = true
-duan-catalog.workspace = true
-duan-scenario.workspace = true
+duan = { path = "../duan", version = "0.1.0", default-features = false, features = ["packages", "scenario"] }
 thiserror = "1"
 
 [dev-dependencies]

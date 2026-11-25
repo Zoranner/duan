@@ -3,11 +3,11 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
-use duan_build::{
-    BuildError, BuildPlan, BuildProfile, BuildRegistry, GeneratedRunner, PackageDependency,
-    RunnerBuildPlan,
+use duan::scenario::load_yaml_str;
+use duan_cli::build::{
+    BuildError, BuildPlan, BuildProfile, BuildRegistry, BuildRunnerCommand, GeneratedRunner,
+    PackageDependency, RunnerBuildPlan,
 };
-use duan_scenario::load_yaml_str;
 
 #[test]
 fn build_plan_from_manifest_captures_generated_runner_inputs() {
@@ -56,7 +56,11 @@ fn generated_runner_writes_project_via_build_plan() {
     let cargo_toml =
         fs::read_to_string(generated.output_dir().join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("name = \"tiny-demo-runner\""));
-    assert!(cargo_toml.contains("duan-exec = { version = \"0.1.0\", registry = \"duan-private\" }"));
+    assert!(cargo_toml.contains(
+        "duan = { version = \"0.1.0\", registry = \"duan-private\", default-features = false, features = [\"execution\"] }"
+    ));
+    assert!(!cargo_toml.contains("duan-exec = "));
+    assert!(!cargo_toml.contains("duan-scenario = "));
     assert!(
         cargo_toml.contains("tiny-motion = { version = \"0.1.0\", registry = \"duan-private\" }")
     );
@@ -64,10 +68,11 @@ fn generated_runner_writes_project_via_build_plan() {
     let main_rs =
         fs::read_to_string(generated.output_dir().join("src/main.rs")).expect("read main.rs");
     assert!(main_rs.contains("PathBuf::from(\"scenarios/tiny.duan\")"));
-    assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
+    assert!(main_rs.contains("let factories = duan::packages::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
-    assert!(main_rs
-        .contains("let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;"));
+    assert!(main_rs.contains(
+        "let report = duan::execution::Executor::new(registry).execute(&scenario, &factories)?;"
+    ));
 }
 
 #[test]
@@ -98,9 +103,7 @@ edition = "2021"
 [workspace]
 
 [dependencies]
-duan = { version = "0.1.0", registry = "duan-private" }
-duan-exec = { version = "0.1.0", registry = "duan-private" }
-duan-scenario = { version = "0.1.0", registry = "duan-private" }
+duan = { version = "0.1.0", registry = "duan-private", default-features = false, features = ["execution"] }
 tiny-motion = { version = "0.1.0", registry = "duan-private" }
 "#
     );
@@ -120,11 +123,6 @@ fn generated_runner_uses_path_overrides_for_local_development() {
     let manifest = local_tiny_manifest();
     let mut path_overrides = BTreeMap::new();
     path_overrides.insert("duan".to_string(), "../../crates/duan".into());
-    path_overrides.insert("duan-exec".to_string(), "../../crates/duan-exec".into());
-    path_overrides.insert(
-        "duan-scenario".to_string(),
-        "../../crates/duan-scenario".into(),
-    );
     path_overrides.insert("tiny-motion".to_string(), "../packages/tiny-motion".into());
     let plan = BuildPlan::from_manifest(
         &manifest,
@@ -141,9 +139,11 @@ fn generated_runner_uses_path_overrides_for_local_development() {
 
     let cargo_toml =
         fs::read_to_string(tempdir.path().join("Cargo.toml")).expect("read Cargo.toml");
-    assert!(cargo_toml.contains("duan = { path = \"../../crates/duan\" }"));
-    assert!(cargo_toml.contains("duan-exec = { path = \"../../crates/duan-exec\" }"));
-    assert!(cargo_toml.contains("duan-scenario = { path = \"../../crates/duan-scenario\" }"));
+    assert!(cargo_toml.contains(
+        "duan = { path = \"../../crates/duan\", default-features = false, features = [\"execution\"] }"
+    ));
+    assert!(!cargo_toml.contains("duan-exec = "));
+    assert!(!cargo_toml.contains("duan-scenario = "));
     assert!(cargo_toml.contains("tiny-motion = { path = \"../packages/tiny-motion\" }"));
     assert!(!cargo_toml.contains("tiny-motion = { version = "));
 }
@@ -229,7 +229,7 @@ fn runner_build_command_can_use_configured_cargo_binary() {
     fs::write(runner_dir.join("Cargo.toml"), "[package]\n").expect("write manifest");
     let plan = RunnerBuildPlan::new(&runner_dir, BuildProfile::Debug).expect("build plan");
 
-    let error = duan_build::BuildRunnerCommand::new(plan)
+    let error = BuildRunnerCommand::new(plan)
         .with_cargo_bin("__duan_missing_cargo_binary__")
         .run()
         .expect_err("missing cargo binary should fail before executing build");
@@ -240,7 +240,7 @@ fn runner_build_command_can_use_configured_cargo_binary() {
     }
 }
 
-fn tiny_manifest() -> duan_scenario::Manifest {
+fn tiny_manifest() -> duan::scenario::Manifest {
     load_yaml_str(
         r#"
 scenario:
@@ -255,7 +255,7 @@ packages:
     .expect("load tiny manifest")
 }
 
-fn local_tiny_manifest() -> duan_scenario::Manifest {
+fn local_tiny_manifest() -> duan::scenario::Manifest {
     load_yaml_str(
         r#"
 scenario:

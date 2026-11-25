@@ -22,7 +22,7 @@ fn scenario_validate_accepts_example_manifest() {
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["scenario", "validate", &scenario_arg])
+        .args(["validate", &scenario_arg])
         .output()
         .expect("run duan scenario validate");
 
@@ -60,10 +60,9 @@ packages:
 
     let output = duan()
         .args([
-            "runner",
             "generate",
             &scenario_arg,
-            "--out",
+            "--runner-dir",
             &out_arg,
             "--registry-name",
             "duan-private",
@@ -82,17 +81,20 @@ packages:
 
     let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("name = \"tiny-demo-runner\""));
-    assert!(cargo_toml.contains("duan-exec = { path = "));
+    assert!(cargo_toml.contains("duan = { path = "));
+    assert!(cargo_toml.contains("default-features = false"));
+    assert!(cargo_toml.contains("features = [\"execution\"]"));
     assert!(cargo_toml.contains("tiny-motion = { path = "));
     assert!(!cargo_toml.contains("tiny-motion = { version = "));
 
     let main_rs = fs::read_to_string(out_dir.join("src/main.rs")).expect("read main.rs");
-    assert!(main_rs.contains("let scenario = duan_scenario::load_from_path(&scenario_path)?;"));
-    assert!(main_rs.contains("let registry = duan::catalog::Registry::new()"));
-    assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
+    assert!(main_rs.contains("let scenario = duan::scenario::load_from_path(&scenario_path)?;"));
+    assert!(main_rs.contains("let registry = duan::packages::Registry::new()"));
+    assert!(main_rs.contains("let factories = duan::packages::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
-    assert!(main_rs
-        .contains("let report = duan_exec::Executor::new(registry).run(&scenario, &factories)?;"));
+    assert!(main_rs.contains(
+        "let report = duan::execution::Executor::new(registry).execute(&scenario, &factories)?;"
+    ));
     assert!(main_rs.contains("println!(\"{report:?}\");"));
     assert!(!main_rs.contains("runner execution is not implemented in generated runner stub"));
 }
@@ -106,7 +108,7 @@ fn runner_generate_can_write_local_path_runner() {
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["runner", "generate", &scenario_arg, "--out", &out_arg])
+        .args(["generate", &scenario_arg, "--runner-dir", &out_arg])
         .output()
         .expect("run duan runner generate");
 
@@ -119,10 +121,8 @@ fn runner_generate_can_write_local_path_runner() {
     let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
     assert!(cargo_toml.contains("duan = { path = "));
     assert!(cargo_toml.contains("crates/duan-cli/../duan"));
-    assert!(cargo_toml.contains("duan-exec = { path = "));
-    assert!(cargo_toml.contains("crates/duan-cli/../duan-exec"));
-    assert!(cargo_toml.contains("duan-scenario = { path = "));
-    assert!(cargo_toml.contains("crates/duan-cli/../duan-scenario"));
+    assert!(!cargo_toml.contains("duan-exec = "));
+    assert!(!cargo_toml.contains("duan-scenario = "));
     assert!(cargo_toml.contains("example-freefall-physics = { path = "));
     assert!(cargo_toml.contains(&normalized_path(&workspace_path(
         "examples/scenarios/free-fall/../../packages/free-fall/body"
@@ -132,7 +132,7 @@ fn runner_generate_can_write_local_path_runner() {
 #[test]
 fn runner_generate_help_does_not_expose_local_root() {
     let output = duan()
-        .args(["runner", "generate", "--help"])
+        .args(["generate", "--help"])
         .output()
         .expect("run duan runner generate help");
 
@@ -164,7 +164,7 @@ packages:
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["runner", "generate", &scenario_arg])
+        .args(["generate", &scenario_arg])
         .output()
         .expect("run duan runner generate");
 
@@ -189,7 +189,7 @@ fn package_inspect_reads_metadata_from_directory() {
     let package_arg = package_dir.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["package", "inspect", &package_arg])
+        .args(["inspect", &package_arg])
         .output()
         .expect("run duan package inspect");
 
@@ -212,7 +212,7 @@ fn package_inspect_reads_metadata_from_file() {
     let package_arg = package_file.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["package", "inspect", &package_arg])
+        .args(["inspect", &package_arg])
         .output()
         .expect("run duan package inspect");
 
@@ -258,7 +258,7 @@ crate = "demo-package"
 
     let package_arg = package_dir.to_string_lossy().into_owned();
     let output = duan()
-        .args(["package", "inspect", &package_arg])
+        .args(["inspect", &package_arg])
         .output()
         .expect("run duan package inspect");
 
@@ -273,11 +273,13 @@ crate = "demo-package"
 #[test]
 fn runner_build_requires_runner_manifest() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
-    let runner_dir = tempdir.path().join("missing-runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    let scenario_arg = scenario.to_string_lossy().into_owned();
+    let runner_dir = tempdir.path().join(".duan").join("build").join("runner");
     let runner_arg = runner_dir.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["runner", "build", &runner_arg])
+        .args(["build", &scenario_arg])
         .output()
         .expect("run duan runner build");
 
@@ -285,19 +287,22 @@ fn runner_build_requires_runner_manifest() {
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("failed to build runner in directory"));
     assert!(stderr.contains("runner directory"));
-    assert!(stderr.contains(&runner_arg));
+    assert!(
+        stderr.contains(&runner_arg),
+        "stderr: {stderr}\nrunner: {runner_arg}"
+    );
     assert!(stderr.contains("Cargo.toml"));
 }
 
 #[test]
 fn runner_build_rejects_missing_path_argument() {
     let output = duan()
-        .args(["runner", "build"])
+        .args(["build"])
         .output()
         .expect("run duan runner build without path");
 
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("<RUNNER_DIR>"));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("<SCENARIO>"));
 }
 
 #[test]
@@ -316,7 +321,7 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
         .args([
             "deliver",
             &scenario_arg,
-            "--runner",
+            "--runner-binary",
             &runner_arg,
             "--out",
             &out_arg,
@@ -361,7 +366,7 @@ fn deliver_error_mentions_scenario_runner_and_out_paths() {
         .args([
             "deliver",
             &scenario_arg,
-            "--runner",
+            "--runner-binary",
             &runner_arg,
             "--out",
             &out_arg,
@@ -372,21 +377,36 @@ fn deliver_error_mentions_scenario_runner_and_out_paths() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains(&scenario_arg));
-    assert!(stderr.contains(&runner_arg));
+    assert!(
+        stderr.contains(&runner_arg),
+        "stderr: {stderr}\nrunner: {runner_arg}"
+    );
     assert!(stderr.contains(&out_arg));
 }
 
 #[test]
 fn run_requires_generated_runner_manifest() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
-    let runner_dir = tempdir.path().join("missing-runner");
     let scenario = tempdir.path().join("scenario.duan");
-    fs::write(&scenario, "scenario: demo").expect("write scenario");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: 0.1.0
+"#,
+    )
+    .expect("write scenario");
+    let runner_dir = tempdir.path().join(".duan").join("build").join("runner");
     let runner_arg = runner_dir.to_string_lossy().into_owned();
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
-        .args(["run", &runner_arg, &scenario_arg])
+        .args(["run", &scenario_arg])
         .output()
         .expect("run duan run");
 
