@@ -1,0 +1,27 @@
+version: 1
+packages:
+- id: example-naval-combat
+  version: null
+  source: path:../../packages/naval-combat/engagement
+  checksum: null
+  features: []
+  cache_version: null
+- id: example-naval-core
+  version: null
+  source: path:../../packages/naval-combat/platform
+  checksum: null
+  features: []
+  cache_version: null
+- id: example-naval-fleet
+  version: null
+  source: path:../../packages/naval-combat/fleet-objects
+  checksum: null
+  features: []
+  cache_version: null
+- id: example-naval-motion
+  version: null
+  source: path:../../packages/naval-combat/maneuver
+  checksum: null
+  features: []
+  cache_version: null
+runner: null

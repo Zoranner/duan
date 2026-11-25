@@ -1,0 +1,21 @@
+version: 1
+packages:
+- id: example-freefall-gravity
+  version: null
+  source: path:../../packages/free-fall/gravity
+  checksum: null
+  features: []
+  cache_version: null
+- id: example-freefall-objects
+  version: null
+  source: path:../../packages/free-fall/scene-objects
+  checksum: null
+  features: []
+  cache_version: null
+- id: example-freefall-physics
+  version: null
+  source: path:../../packages/free-fall/body
+  checksum: null
+  features: []
+  cache_version: null
+runner: null
