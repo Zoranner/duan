@@ -2,13 +2,13 @@
 
 The long-term platform design is consolidated in [DUAN Platform Long-Term Design](platform-design.md). This architecture note summarizes the main runtime and platform boundaries.
 
-The core repository is one Cargo workspace. Framework crates stay independently publishable packages under `crates/*`, while examples, runtime demos, documentation, scripts, and fixtures share the same workspace, lock file, toolchain, and CI entry. The editor lives in a separate `duan-editor` repository.
+The core repository is one Cargo workspace with three framework packages under `crates/*`: `duan`, `duan-macros`, and `duan-cli`. Examples, runtime demos, documentation, scripts, and fixtures share the same workspace, lock file, toolchain, and CI entry. The editor lives in a separate `duan-editor` repository.
 
 ## Runtime Boundary
 
-The core runtime package is `duan-runtime`, its library crate is `duan_runtime`, and it lives in `crates/duan-runtime`. User packages import the `duan` facade crate, which re-exports runtime APIs, authoring macros, and catalog APIs while keeping `duan-runtime` as the hot runtime package.
+The runtime is the `duan::runtime` module. User packages import the `duan` library, which also provides `duan::scenario`, `duan::packages`, and `duan::execution` behind feature gates.
 
-`duan-runtime` remains the hot runtime path. It keeps `World::step`, `Belief / Intent / Reality`, `Entity::tick`, `Domain::compute`, `Reaction::react`, storage, snapshots, scheduling, events, and command commit as Rust-first runtime behavior.
+`duan::runtime` remains the hot path. It keeps `World::step`, `Belief / Intent / Reality`, `Entity::tick`, `Domain::compute`, `Reaction::react`, storage, snapshots, scheduling, events, and command commit as Rust-first runtime behavior.
 
 The platform layer adds package-facing APIs around the core:
 
@@ -19,7 +19,7 @@ The platform layer adds package-facing APIs around the core:
 - Scenario manifest parsing and validation.
 - Generated runner creation.
 
-Current status: `crates/duan` is the user-facing facade. Examples import macros through `duan::{Component, Event, domain, entity, reaction, ...}` and collect package metadata through `duan::catalog::collect_package!()`. `crates/duan-macros` and `crates/duan-catalog` are internal framework packages used by the facade and generated code.
+Current status: `crates/duan` is the only public library. Examples import macros through `duan::{Component, Event, domain, entity, reaction, ...}` and collect package metadata through `duan::packages::collect_package!()`. `crates/duan-macros` is an internal proc-macro package; `crates/duan-cli` is the command-line package.
 
 ## Distribution
 
@@ -27,7 +27,7 @@ Package distribution is based on a private Cargo registry. DUAN does not need a 
 
 The target editor flow downloads `.crate` packages and reads generated install caches derived from Rust package registration and schema APIs. Source packages do not hand-author `duan.toml` or `schemas/` as facts; those files are cache artifacts for inspection, validation, and delivery packaging. This install/cache/lock/editor flow is not closed in the current implementation.
 
-Generated runners statically link selected Cargo packages. `duan-exec` exposes `preflight()` for planning and `run()` for factory-backed execution; generated runners use `Executor::run()` to assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
+Generated runners statically link selected Cargo packages. `duan::execution` exposes `preflight()` for planning and `Executor::execute()` for factory-backed execution; generated runners assemble package factories and step a runtime `World`. Runtime behavior remains compiled Rust.
 
 ## Authoring Surface
 
@@ -37,4 +37,4 @@ Package authors should not maintain a hand-written item list for every package. 
 
 ## Package Naming
 
-Framework crate names should follow the role-based naming system in [DUAN Package Naming](package-naming.md). In particular, the core runtime uses the role suffix `duan-runtime`, while the short `duan` name belongs to the user-facing facade.
+Framework naming follows [DUAN Package Naming](package-naming.md). The short `duan` name is the single public library; `duan-macros` and `duan-cli` are implementation/install packages.

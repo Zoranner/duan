@@ -8,6 +8,20 @@ DUAN does not turn simulation logic into a DSL. Business behavior stays in Rust 
 
 ## Use DUAN
 
+Add the platform library:
+
+```toml
+[dependencies]
+duan = "0.1"
+```
+
+Runtime-only projects can disable optional capabilities:
+
+```toml
+[dependencies]
+duan = { version = "0.1", default-features = false }
+```
+
 Runtime users write normal Rust:
 
 ```rust
@@ -48,13 +62,8 @@ duan/
 ├── Cargo.lock
 ├── rust-toolchain.toml
 ├── crates/
-│   ├── duan/                 # user-facing facade
-│   ├── duan-runtime/
-│   ├── duan-macros/
-│   ├── duan-catalog/
-│   ├── duan-scenario/
-│   ├── duan-exec/
-│   ├── duan-build/
+│   ├── duan/                 # public library
+│   ├── duan-macros/          # internal proc-macro package
 │   └── duan-cli/             # binary: duan
 ├── examples/
 │   ├── packages/             # example Cargo packages
@@ -67,11 +76,24 @@ duan/
 
 The core repository is one Cargo workspace with one lock file, one toolchain, and one verification entry. The editor lives in the separate `duan-editor` repository and consumes generated TypeScript contracts; it is not part of this workspace.
 
-Use `scripts/verify.ps1` for the workspace-wide formatting, Clippy, test, and documentation gate. Use `scripts/verify-examples.ps1` to validate, generate, build, and execute both scenario examples and require each run to report `status: Executed`.
+Use `scripts/verify.ps1` for the workspace-wide feature, formatting, Clippy, test, and documentation gate. Use `scripts/verify-examples.ps1` to validate, generate, build, and execute both scenario examples and require each run to report `status: Executed`.
 
-`crates/duan` is the user-facing Cargo entry point. It re-exports the runtime, authoring macros, and catalog APIs. `crates/duan-runtime` contains the runtime implementation; its Cargo package name is `duan-runtime` and its library crate is `duan_runtime`. `crates/duan-macros` and `crates/duan-catalog` remain internal framework packages behind the facade.
+`crates/duan` is the only public library. It contains `runtime`, `scenario`, `packages`, and `execution` modules; `macros` is an optional feature backed by the internal `duan-macros` package.
 
-The name boundary is deliberate: `duan` is the Rust facade crate, `duan-exec` is the scenario execution library, `duan-cli` is the CLI Cargo package, and the installed command exposed by that package is the `duan` binary.
+The name boundary is deliberate: `duan` is the library and installed command, `duan-macros` is a proc-macro implementation detail, and `duan-cli` is the binary package.
+
+CLI actions are explicit:
+
+```text
+duan validate <scenario>
+duan generate <scenario>
+duan build <scenario>
+duan run <scenario>
+duan inspect <package>
+duan deliver <scenario> --runner-binary <path> --out <dir>
+```
+
+`runner` is the generated Cargo project/executable under `.duan/build/runner`; it is not a library module or command group.
 
 Example simulation capabilities live under `examples/packages/` as ordinary Cargo packages. Scenario examples should converge on `examples/scenarios/<name>/scenario.duan` project directories, which can later hold package locks, assets, run outputs, and generated `.duan/**` caches.
 

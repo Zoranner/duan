@@ -1,5 +1,7 @@
 # DUAN 仓库与 Workspace 重构设计
 
+> 公开包边界和 CLI 拓扑已由 [`2026-11-25-duan-library-surface-design.md`](2026-11-25-duan-library-surface-design.md) 取代。本文关于仓库、workspace、工具链和历史导入的决策继续有效；文中的 8 crate 目标只代表仓库迁移阶段，不再代表最终发布边界。
+
 ## 状态
 
 - 日期：2026-11-25
@@ -7,6 +9,7 @@
 - 范围：仓库拓扑、Cargo workspace、crate 命名、锁/工具链/CI、迁移方式
 - 不在本次范围：投影、输出、编辑器功能重写；这些在仓库重构完成后按各自契约推进
 - 本设计替代 `docs/superpowers/plans/2026-11-24-duan-structural-optimization.md` 中的仓库拓扑决策（根 workspace、`duan-exec` 延后、逐包子模块）
+- 最终公开 package 和 CLI 设计以 `2026-11-25-duan-library-surface-design.md` 为准
 
 ## 结论
 

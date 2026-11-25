@@ -1,5 +1,7 @@
 # Repository Migration Record
 
+> Historical record: after the library-surface redesign, the five implementation crates below were merged into `duan` and `duan-cli`. The paths and package list in this file describe the earlier one-shot repository migration, not the current public package surface.
+
 - Date: 2026-11-25
 - Core repository: `E:\Repositories\projects\Zoranner\duan-simulate` (migrated in place)
 - Editor repository: `E:\Repositories\projects\Zoranner\duan-editor` (separate)
@@ -36,4 +38,4 @@ Local code migration and verification do not authorize remote repository renamin
 
 ## Packaging Boundary
 
-`cargo package` succeeds for the leaf framework crates `duan-runtime`, `duan-scenario`, and `duan-macros`. Packaging crates that depend on other internal packages currently stops at registry resolution because `cargo-group` does not yet contain those packages. This is a registry publication-order prerequisite, not a path dependency failure.
+After the library-surface redesign, the publishable framework packages are `duan-macros`, `duan`, and `duan-cli`. Earlier leaf-crate packaging attempts are historical and are not the current publish surface.

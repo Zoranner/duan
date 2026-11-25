@@ -50,9 +50,9 @@ They exist so tools can inspect packages without parsing arbitrary source. They 
 
 ## The Repository Root Is A Product Entry
 
-The core repository is one Cargo workspace. Crates, examples, runtime demos, scripts, and documentation share one lock file, one toolchain, and one verification entry; the editor remains a separate repository.
+The core repository is one Cargo workspace. It has one public library (`duan`), one internal proc-macro package (`duan-macros`), and one CLI package (`duan-cli`). Examples, runtime demos, scripts, and documentation share one lock file, one toolchain, and one verification entry; the editor remains a separate repository.
 
-The user-facing Cargo crate is the thin `duan` facade package under `crates/duan/`. The runtime implementation is `duan-runtime`, not the only unsuffixed framework crate.
+The user-facing Cargo crate is `duan` under `crates/duan/`. Runtime, scenario, packages, and execution are feature-gated modules of that library; users do not add separate DUAN crates.
 
 ## Platform Must Not Pollute Runtime
 
