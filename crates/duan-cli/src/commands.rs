@@ -263,6 +263,8 @@ fn write_cache_key(runner_dir: &Path, key: &str) -> Result<()> {
 }
 
 fn run_deliver(args: DeliverArgs) -> Result<()> {
+    let manifest = load_scenario(&args.scenario)?;
+    validate_scenario_lock(&args.scenario, &manifest)?;
     deliver_runner(&args.scenario, &args.runner_binary, &args.out)?;
     println!("delivered: {}", args.out.display());
     Ok(())

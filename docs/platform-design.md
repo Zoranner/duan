@@ -268,7 +268,7 @@ delivery/
   runs/
 ```
 
-`duan deliver` lays the bundle out as a scenario project plus a runner and license material. The scenario file, lock, assets, schemas, and `runs/` share the bundle root, so relative output paths resolve inside the delivery. The command copies generated schemas when present and scenario assets when present.
+`duan deliver` lays the bundle out as a scenario project plus a runner and license material. The scenario file, lock, assets, schemas, and `runs/` share the bundle root, so relative output paths resolve inside the delivery. The command copies generated schemas when present and scenario assets when present. It rejects a lock that no longer matches the scenario.
 
 Customers may edit scenario parameters, entity instances, component values, domain parameters, run options, and output paths within supported bounds.
 

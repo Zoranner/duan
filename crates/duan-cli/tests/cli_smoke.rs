@@ -491,7 +491,7 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
     let scenario = tempdir.path().join("scenario.duan");
     let out_dir = tempdir.path().join("delivery");
     fs::write(&runner, "runner-binary").expect("write runner");
-    fs::write(&scenario, "scenario: demo").expect("write scenario");
+    fs::write(&scenario, "scenario:\n  id: demo\n  package: demo\n").expect("write scenario");
     fs::write(
         tempdir.path().join("duan.lock"),
         "version: 1\npackages: []\n",
@@ -525,7 +525,7 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
     );
     assert_eq!(
         fs::read_to_string(out_dir.join("scenario.duan")).expect("read delivered scenario"),
-        "scenario: demo"
+        "scenario:\n  id: demo\n  package: demo\n"
     );
     assert!(out_dir.join("runs").is_dir());
     let readme = fs::read_to_string(out_dir.join("README.md")).expect("read delivery README");
@@ -536,11 +536,66 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
 }
 
 #[test]
+fn deliver_rejects_stale_scenario_lock() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let runner = tempdir.path().join("runner.exe");
+    let scenario = tempdir.path().join("scenario.duan");
+    let out_dir = tempdir.path().join("delivery");
+    fs::write(&runner, "runner-binary").expect("write runner");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: 0.1.0
+    registry: duan-private
+"#,
+    )
+    .expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"
+version: 1
+packages:
+  - id: tiny-motion
+    version: 0.2.0
+    source: registry:duan-private
+"#,
+    )
+    .expect("write stale lock");
+
+    let output = duan()
+        .args([
+            "deliver",
+            &scenario.to_string_lossy(),
+            "--runner-binary",
+            &runner.to_string_lossy(),
+            "--out",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan deliver");
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("stale scenario lock"));
+}
+
+#[test]
 fn deliver_error_mentions_scenario_runner_and_out_paths() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let runner = tempdir.path().join("missing-runner.exe");
     let scenario = tempdir.path().join("scenario.duan");
     let out_dir = tempdir.path().join("delivery");
+    fs::write(&scenario, "scenario:\n  id: demo\n  package: demo\n").expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        "version: 1\npackages: []\n",
+    )
+    .expect("write lock");
     let runner_arg = runner.to_string_lossy().into_owned();
     let scenario_arg = scenario.to_string_lossy().into_owned();
     let out_arg = out_dir.to_string_lossy().into_owned();
