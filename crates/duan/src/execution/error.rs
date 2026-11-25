@@ -9,4 +9,16 @@ pub enum ExecError {
 
     #[error("failed to build runtime world: {0}")]
     BuildWorld(#[from] crate::runtime::WorldBuildError),
+
+    #[error("invalid output path `{path}`: {detail}")]
+    InvalidOutputPath { path: String, detail: String },
+
+    #[error("failed to write output `{path}`: {source}")]
+    OutputIo {
+        path: std::path::PathBuf,
+        source: std::io::Error,
+    },
+
+    #[error("failed to serialize output: {0}")]
+    OutputJson(#[from] serde_json::Error),
 }

@@ -1,15 +1,24 @@
 //! Scenario execution library.
 
 mod error;
+mod observer;
+mod output;
 
 pub use error::{ExecError, ExecResult};
+pub use observer::{
+    EntityFrame, EventRecord, FrameRecord, RunMetrics, RunObserver, FORMAT_VERSION,
+};
+pub use output::{resolve_output_path, OutputSession};
 
 use crate::packages::{
-    AssemblyPlan, DomainFactory, EntityFactory, FactoryRegistry, ItemId, PackageError,
-    ReactionFactory, Registry,
+    AssemblyPlan, DomainFactory, EntityFactory, EventSink, FactoryRegistry, ItemId, PackageError,
+    ProjectionRegistry, ReactionFactory, Registry,
 };
-use crate::runtime::WorldBuilder;
-use crate::scenario::{Manifest, RunOptions};
+use crate::runtime::{World, WorldBuilder};
+use crate::scenario::{Manifest, RunOptions, Value};
+
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug)]
 pub struct Executor {
@@ -24,6 +33,7 @@ pub struct ExecutionReport {
     pub executed_steps: u64,
     pub simulated_time: f64,
     pub entities_planned: usize,
+    pub entities_alive: usize,
     pub status: ExecutionStatus,
 }
 
@@ -64,6 +74,7 @@ impl Executor {
             executed_steps,
             simulated_time: simulated_time(manifest.run.as_ref(), executed_steps),
             entities_planned: manifest.entities.len(),
+            entities_alive: manifest.entities.len(),
             status: ExecutionStatus::PlannedOnly,
         })
     }
@@ -73,8 +84,34 @@ impl Executor {
         manifest: &Manifest,
         factories: &FactoryRegistry,
     ) -> ExecResult<ExecutionReport> {
+        self.execute_with_observer(manifest, factories, &ProjectionRegistry::new(), None)
+    }
+
+    /// 带投影和观察者的执行入口
+    pub fn execute_with_observer(
+        &self,
+        manifest: &Manifest,
+        factories: &FactoryRegistry,
+        projections: &ProjectionRegistry,
+        observer: Option<&mut dyn RunObserver>,
+    ) -> ExecResult<ExecutionReport> {
         let plan = self.plan_for_execution(manifest, factories)?;
-        execute_plan(manifest, factories, plan)
+        execute_plan(manifest, factories, plan, projections, observer)
+    }
+
+    /// 按场景声明的 `outputs` 写出帧、事件和指标
+    pub fn execute_recorded(
+        &self,
+        manifest: &Manifest,
+        scenario_path: &Path,
+        factories: &FactoryRegistry,
+        projections: &ProjectionRegistry,
+    ) -> ExecResult<ExecutionReport> {
+        let mut session = OutputSession::from_manifest(manifest, scenario_path)?;
+        let observer = session
+            .as_mut()
+            .map(|session| session as &mut dyn RunObserver);
+        self.execute_with_observer(manifest, factories, projections, observer)
     }
 }
 
@@ -94,6 +131,8 @@ fn execute_plan(
     manifest: &Manifest,
     factories: &FactoryRegistry,
     plan: AssemblyPlan,
+    projections: &ProjectionRegistry,
+    mut observer: Option<&mut dyn RunObserver>,
 ) -> ExecResult<ExecutionReport> {
     let mut builder = WorldBuilder::new();
 
@@ -120,6 +159,11 @@ fn execute_plan(
         builder = factory.install(builder, &reaction.options)?;
     }
 
+    let captured_events = Arc::new(CapturingSink::default());
+    for projector in projections.events() {
+        builder = projector.install(builder, captured_events.clone());
+    }
+
     let mut world = builder.try_build()?;
 
     for (index, entity) in manifest.entities.iter().enumerate() {
@@ -131,18 +175,86 @@ fn execute_plan(
 
     let executed_steps = executed_steps(manifest.run.as_ref());
     let delta_time = delta_time(manifest.run.as_ref());
-    for _ in 0..executed_steps {
+
+    if let Some(observer) = observer.as_mut() {
+        observer.on_start(manifest)?;
+    }
+    emit_frame(&world, projections, 0, &mut observer)?;
+
+    for step in 1..=executed_steps {
         world.step(delta_time);
+        for (event_id, payload) in captured_events.take() {
+            if let Some(observer) = observer.as_mut() {
+                observer.on_event(&EventRecord {
+                    format_version: FORMAT_VERSION,
+                    time: world.time(),
+                    step,
+                    event_id,
+                    payload,
+                })?;
+            }
+        }
+        emit_frame(&world, projections, step, &mut observer)?;
     }
 
-    Ok(ExecutionReport {
+    let report = ExecutionReport {
         scenario_id: manifest.scenario.id.clone(),
         planned_steps: plan.steps().len(),
         executed_steps,
         simulated_time: world.time(),
         entities_planned: manifest.entities.len(),
+        entities_alive: world.entity_count(),
         status: ExecutionStatus::Executed,
+    };
+    if let Some(observer) = observer.as_mut() {
+        observer.on_finish(&report)?;
+    }
+    Ok(report)
+}
+
+fn emit_frame(
+    world: &World,
+    projections: &ProjectionRegistry,
+    step: u64,
+    observer: &mut Option<&mut dyn RunObserver>,
+) -> ExecResult<()> {
+    let Some(observer) = observer.as_mut() else {
+        return Ok(());
+    };
+    let entities = world
+        .entity_ids()
+        .map(|id| EntityFrame {
+            id: id.to_string(),
+            type_id: world.entity_type(id).map(str::to_owned),
+            components: projections.project_entity(world, id),
+        })
+        .collect();
+    observer.on_frame(&FrameRecord {
+        format_version: FORMAT_VERSION,
+        time: world.time(),
+        step,
+        entities,
     })
+}
+
+#[derive(Default)]
+struct CapturingSink {
+    events: Mutex<Vec<(String, Value)>>,
+}
+
+impl CapturingSink {
+    fn take(&self) -> Vec<(String, Value)> {
+        std::mem::take(&mut *self.events.lock().expect("event capture lock"))
+    }
+}
+
+impl EventSink for CapturingSink {
+    fn record(&self, event_id: &'static str, value: Value) {
+        self.events
+            .lock()
+            .expect("event capture lock")
+            .push((event_id.to_owned(), value));
+    }
 }
 
 fn executed_steps(run: Option<&RunOptions>) -> u64 {
@@ -322,9 +434,13 @@ entities:
             .unwrap();
         let item_id = ItemId::new("tiny-motion/kinematics".to_owned()).unwrap();
 
-        let Err(ExecError::Package(error)) =
-            execute_plan(&manifest, &factories_after_preflight, plan)
-        else {
+        let Err(ExecError::Package(error)) = execute_plan(
+            &manifest,
+            &factories_after_preflight,
+            plan,
+            &ProjectionRegistry::new(),
+            None,
+        ) else {
             panic!("expected package error");
         };
 
