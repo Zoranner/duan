@@ -58,15 +58,6 @@ struct GenerateArgs {
 
     #[arg(long)]
     runner_dir: Option<PathBuf>,
-
-    #[arg(long, default_value = "duan-private")]
-    registry_name: String,
-
-    #[arg(
-        long,
-        default_value = "sparse+https://registry.example.test/api/v1/crates/"
-    )]
-    registry_index: String,
 }
 
 #[derive(Debug, Args)]
@@ -133,13 +124,21 @@ fn run_validate(args: ScenarioPath) -> Result<()> {
 
 fn run_generate(args: GenerateArgs) -> Result<()> {
     let manifest = load_scenario(&args.scenario)?;
-    ensure_scenario_lock(&args.scenario, &manifest)?;
+    let lock = validate_scenario_lock(&args.scenario, &manifest)?;
+    let resolved = lock
+        .as_ref()
+        .map(|lock| lock.resolved_versions())
+        .unwrap_or_default();
+    for package in &manifest.packages {
+        if package.path.is_none() && !resolved.contains_key(&package.id) {
+            return Err(CliError::MissingLockedVersion {
+                package: package.id.clone(),
+            });
+        }
+    }
     let output_dir = resolve_runner_dir(&args.scenario, args.runner_dir);
-    let plan = BuildPlan::from_manifest(
-        &manifest,
-        &args.scenario,
-        BuildRegistry::new(args.registry_name, args.registry_index),
-    );
+    let registry = build_registry(lock.as_ref())?;
+    let plan = BuildPlan::from_manifest(&manifest, &args.scenario, registry, &resolved);
     let plan = plan.with_dependency_paths(local_dependency_paths(&args.scenario, &manifest)?);
     GeneratedRunner::write(&plan, &output_dir).map_err(|source| CliError::GenerateRunner {
         scenario: args.scenario.clone(),
@@ -148,6 +147,20 @@ fn run_generate(args: GenerateArgs) -> Result<()> {
     })?;
     println!("generated: {}", output_dir.display());
     Ok(())
+}
+
+fn build_registry(lock: Option<&ScenarioLock>) -> Result<Option<BuildRegistry>> {
+    let Some(lock) = lock else {
+        return Ok(None);
+    };
+    match lock.registries.len() {
+        0 => Ok(None),
+        1 => {
+            let (name, index) = lock.registries.iter().next().expect("one registry");
+            Ok(Some(BuildRegistry::new(name.clone(), index.clone())))
+        }
+        _ => Err(CliError::MultipleRegistries),
+    }
 }
 
 fn run_install(args: InstallArgs) -> Result<()> {

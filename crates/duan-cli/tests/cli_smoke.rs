@@ -54,6 +54,120 @@ packages:
 }
 
 #[test]
+fn runner_generate_uses_locked_version() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: "^0.1"
+    registry: duan-private
+"#,
+    )
+    .expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"{
+  "version": 2,
+  "registries": {
+    "duan-private": "sparse+https://registry.example.test/index/"
+  },
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "^0.1",
+      "version": "0.1.3",
+      "source": "registry:duan-private",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
+    )
+    .expect("write lock");
+
+    let output = duan()
+        .args([
+            "generate",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan generate");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cargo_toml = fs::read_to_string(out_dir.join("Cargo.toml")).expect("read Cargo.toml");
+    assert!(cargo_toml.contains("version = \"0.1.3\""));
+    assert!(cargo_toml.contains("registry = \"duan-private\""));
+    assert!(!cargo_toml.contains("^0.1"));
+}
+
+#[test]
+fn runner_generate_rejects_multiple_registries() {
+    let tempdir = tempfile::tempdir().expect("create tempdir");
+    let out_dir = tempdir.path().join("runner");
+    let scenario = tempdir.path().join("scenario.duan");
+    fs::write(
+        &scenario,
+        r#"
+scenario:
+  id: tiny_demo
+  package: tiny-motion
+
+packages:
+  - id: tiny-motion
+    version: "^0.1"
+    registry: duan-private
+"#,
+    )
+    .expect("write scenario");
+    fs::write(
+        tempdir.path().join("duan.lock"),
+        r#"{
+  "version": 2,
+  "registries": {
+    "duan-private": "sparse+https://registry.example.test/index/",
+    "duan-other": "sparse+https://other.example.test/index/"
+  },
+  "packages": [
+    {
+      "id": "tiny-motion",
+      "requirement": "^0.1",
+      "version": "0.1.3",
+      "source": "registry:duan-private",
+      "checksum": "sha256:test"
+    }
+  ]
+}"#,
+    )
+    .expect("write lock");
+
+    let output = duan()
+        .args([
+            "generate",
+            &scenario.to_string_lossy(),
+            "--runner-dir",
+            &out_dir.to_string_lossy(),
+        ])
+        .output()
+        .expect("run duan generate");
+
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("one registry"));
+}
+
+#[test]
 fn build_rejects_stale_scenario_lock() {
     let tempdir = tempfile::tempdir().expect("create tempdir");
     let out_dir = tempdir.path().join("runner");
@@ -170,16 +284,7 @@ packages:
     let scenario_arg = scenario.to_string_lossy().into_owned();
 
     let output = duan()
-        .args([
-            "generate",
-            &scenario_arg,
-            "--runner-dir",
-            &out_arg,
-            "--registry-name",
-            "duan-private",
-            "--registry-index",
-            "sparse+https://registry.example.test/api/v1/crates/",
-        ])
+        .args(["generate", &scenario_arg, "--runner-dir", &out_arg])
         .output()
         .expect("run duan runner generate");
 

@@ -7,7 +7,7 @@ use crate::build::{BuildError, BuildResult};
 pub(crate) struct RunnerProject {
     pub(crate) name: String,
     pub(crate) version: String,
-    pub(crate) registry: RegistryConfig,
+    pub(crate) registry: Option<RegistryConfig>,
     pub(crate) scenario_path: String,
     pub(crate) dependencies: Vec<CrateDependency>,
     pub(crate) installs: Vec<PackageInstall>,
@@ -29,8 +29,13 @@ pub(crate) struct CrateDependency {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum CrateDependencySource {
-    Registry { version: String, registry: String },
-    Path { path: String },
+    Registry {
+        version: String,
+        registry: Option<String>,
+    },
+    Path {
+        path: String,
+    },
 }
 
 impl CrateDependency {
@@ -43,7 +48,19 @@ impl CrateDependency {
             name: name.into(),
             source: CrateDependencySource::Registry {
                 version: version.into(),
-                registry: registry.into(),
+                registry: Some(registry.into()),
+            },
+            features: Vec::new(),
+            default_features: true,
+        }
+    }
+
+    pub(crate) fn crates_io(name: impl Into<String>, version: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            source: CrateDependencySource::Registry {
+                version: version.into(),
+                registry: None,
             },
             features: Vec::new(),
             default_features: true,
@@ -99,10 +116,12 @@ pub(crate) fn write_runner_project(
         output_dir.join("Cargo.toml"),
         render_cargo_toml(&project).into_bytes(),
     )?;
-    write_file(
-        output_dir.join(".cargo").join("config.toml"),
-        render_cargo_config(&project).into_bytes(),
-    )?;
+    if let Some(registry) = &project.registry {
+        write_file(
+            output_dir.join(".cargo").join("config.toml"),
+            render_cargo_config(registry).into_bytes(),
+        )?;
+    }
     write_file(
         output_dir.join("src").join("main.rs"),
         render_main_rs(&project).into_bytes(),
@@ -170,8 +189,10 @@ fn absolute_path(path: &Path) -> PathBuf {
 fn validate_project(project: &RunnerProject) -> BuildResult<()> {
     validate_not_empty("runner crate name", &project.name)?;
     validate_not_empty("runner crate version", &project.version)?;
-    validate_not_empty("registry name", &project.registry.name)?;
-    validate_not_empty("registry index", &project.registry.index)?;
+    if let Some(registry) = &project.registry {
+        validate_not_empty("registry name", &registry.name)?;
+        validate_not_empty("registry index", &registry.index)?;
+    }
     validate_not_empty("scenario path", &project.scenario_path)?;
 
     for dependency in &project.dependencies {
@@ -179,7 +200,9 @@ fn validate_project(project: &RunnerProject) -> BuildResult<()> {
         match &dependency.source {
             CrateDependencySource::Registry { version, registry } => {
                 validate_not_empty("dependency version", version)?;
-                validate_not_empty("dependency registry", registry)?;
+                if let Some(registry) = registry {
+                    validate_not_empty("dependency registry", registry)?;
+                }
             }
             CrateDependencySource::Path { path } => {
                 validate_not_empty("dependency path", path)?;
@@ -238,10 +261,10 @@ fn render_dependency(dependency: &CrateDependency) -> String {
 
     match &dependency.source {
         CrateDependencySource::Registry { version, registry } => {
-            let mut fields = vec![
-                format!("version = {:?}", version),
-                format!("registry = {:?}", registry),
-            ];
+            let mut fields = vec![format!("version = {:?}", version)];
+            if let Some(registry) = registry {
+                fields.push(format!("registry = {:?}", registry));
+            }
             fields.extend(options);
             format!("{} = {{ {} }}", dependency.name, fields.join(", "))
         }
@@ -253,10 +276,10 @@ fn render_dependency(dependency: &CrateDependency) -> String {
     }
 }
 
-fn render_cargo_config(project: &RunnerProject) -> String {
+fn render_cargo_config(registry: &RegistryConfig) -> String {
     format!(
         "[registries.{}]\nindex = {:?}\n",
-        project.registry.name, project.registry.index
+        registry.name, registry.index
     )
 }
 

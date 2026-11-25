@@ -22,6 +22,12 @@ pub enum CliError {
     #[error("scenario lock `{}` is missing; run `duan install` first", path.display())]
     MissingInstallLock { path: PathBuf },
 
+    #[error("package `{package}` has no locked version; run `duan install` first")]
+    MissingLockedVersion { package: String },
+
+    #[error("runner generation supports one registry; the scenario lock lists more than one")]
+    MultipleRegistries,
+
     #[error("failed to install packages for scenario `{}`: {source}", scenario.display())]
     InstallScenario {
         scenario: PathBuf,

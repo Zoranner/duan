@@ -50,7 +50,7 @@ pub enum BuildError {
 pub struct BuildPlan {
     runner_crate_name: String,
     version: String,
-    registry: BuildRegistry,
+    registry: Option<BuildRegistry>,
     scenario_path: PathBuf,
     package_dependencies: Vec<PackageDependency>,
     dependency_paths: BTreeMap<String, PathBuf>,
@@ -66,6 +66,7 @@ pub struct BuildRegistry {
 pub struct PackageDependency {
     crate_name: String,
     version: Option<String>,
+    registry: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -97,7 +98,8 @@ impl BuildPlan {
     pub fn from_manifest(
         manifest: &Manifest,
         scenario_path: impl Into<PathBuf>,
-        registry: BuildRegistry,
+        registry: Option<BuildRegistry>,
+        resolved_versions: &BTreeMap<String, String>,
     ) -> Self {
         let package_dependencies = manifest
             .packages
@@ -105,8 +107,9 @@ impl BuildPlan {
             .map(|package| {
                 PackageDependency::with_version(
                     crate_name_from_package_id(&package.id),
-                    package.version.clone(),
+                    resolved_versions.get(&package.id).cloned(),
                 )
+                .with_registry(package.registry.clone())
             })
             .collect();
 
@@ -133,8 +136,8 @@ impl BuildPlan {
         &self.version
     }
 
-    pub fn registry(&self) -> &BuildRegistry {
-        &self.registry
+    pub fn registry(&self) -> Option<&BuildRegistry> {
+        self.registry.as_ref()
     }
 
     pub fn scenario_path(&self) -> &Path {
@@ -146,7 +149,7 @@ impl BuildPlan {
     }
 
     fn to_runner_project(&self) -> BuildResult<RunnerProject> {
-        let mut dependencies = vec![self.duan_dependency()];
+        let mut dependencies = vec![self.duan_dependency()?];
         let mut installs = Vec::new();
 
         for package in &self.package_dependencies {
@@ -157,23 +160,29 @@ impl BuildPlan {
         Ok(RunnerProject {
             name: self.runner_crate_name.clone(),
             version: self.version.clone(),
-            registry: RegistryConfig {
-                name: self.registry.name.clone(),
-                index: self.registry.index.clone(),
-            },
+            registry: self.registry.as_ref().map(|registry| RegistryConfig {
+                name: registry.name.clone(),
+                index: registry.index.clone(),
+            }),
             scenario_path: self.scenario_path.display().to_string(),
             dependencies,
             installs,
         })
     }
 
-    fn duan_dependency(&self) -> CrateDependency {
-        self.path_dependency("duan")
-            .unwrap_or_else(|| {
-                CrateDependency::registry("duan", &self.version, self.registry.name())
-            })
+    fn duan_dependency(&self) -> BuildResult<CrateDependency> {
+        if let Some(dependency) = self.path_dependency("duan") {
+            return Ok(dependency
+                .with_features(&["execution"])
+                .without_default_features());
+        }
+        let dependency = match self.registry.as_ref() {
+            Some(registry) => CrateDependency::registry("duan", &self.version, registry.name()),
+            None => CrateDependency::crates_io("duan", &self.version),
+        };
+        Ok(dependency
             .with_features(&["execution"])
-            .without_default_features()
+            .without_default_features())
     }
 
     fn package_dependency(&self, package: &PackageDependency) -> BuildResult<CrateDependency> {
@@ -188,11 +197,17 @@ impl BuildPlan {
             )));
         };
 
-        Ok(CrateDependency::registry(
-            package.crate_name.clone(),
-            version,
-            self.registry.name(),
-        ))
+        match &package.registry {
+            Some(registry) => Ok(CrateDependency::registry(
+                package.crate_name.clone(),
+                version,
+                registry,
+            )),
+            None => Ok(CrateDependency::crates_io(
+                package.crate_name.clone(),
+                version,
+            )),
+        }
     }
 
     fn path_dependency(&self, crate_name: &str) -> Option<CrateDependency> {
@@ -362,7 +377,13 @@ impl PackageDependency {
         Self {
             crate_name: crate_name.into(),
             version,
+            registry: None,
         }
+    }
+
+    pub fn with_registry(mut self, registry: Option<String>) -> Self {
+        self.registry = registry;
+        self
     }
 
     pub fn crate_name(&self) -> &str {

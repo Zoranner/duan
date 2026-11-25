@@ -15,10 +15,11 @@ fn build_plan_from_manifest_captures_generated_runner_inputs() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenarios/tiny.duan",
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/api/v1/crates/",
-        ),
+        )),
+        &BTreeMap::from([("tiny-motion".to_owned(), "0.1.0".to_owned())]),
     );
 
     assert_eq!(plan.runner_crate_name(), "tiny-demo-runner");
@@ -26,14 +27,34 @@ fn build_plan_from_manifest_captures_generated_runner_inputs() {
     assert_eq!(plan.scenario_path(), Path::new("scenarios/tiny.duan"));
     assert_eq!(
         plan.registry(),
-        &BuildRegistry::new(
+        Some(&BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/api/v1/crates/"
-        )
+        ))
     );
     assert_eq!(
         plan.package_dependencies(),
         &[PackageDependency::new("tiny-motion", "0.1.0")]
+    );
+}
+
+#[test]
+fn build_plan_uses_resolved_versions() {
+    let manifest = tiny_manifest();
+    let resolved = BTreeMap::from([("tiny-motion".to_owned(), "0.1.3".to_owned())]);
+    let plan = BuildPlan::from_manifest(
+        &manifest,
+        "scenarios/tiny.duan",
+        Some(BuildRegistry::new(
+            "duan-private",
+            "sparse+https://registry.example.test/index/",
+        )),
+        &resolved,
+    );
+
+    assert_eq!(
+        plan.package_dependencies(),
+        &[PackageDependency::new("tiny-motion", "0.1.3")]
     );
 }
 
@@ -43,10 +64,11 @@ fn generated_runner_writes_project_via_build_plan() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenarios/tiny.duan",
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/index/",
-        ),
+        )),
+        &BTreeMap::from([("tiny-motion".to_owned(), "0.1.0".to_owned())]),
     );
     let tempdir = tempfile::tempdir().expect("create tempdir");
 
@@ -61,9 +83,7 @@ fn generated_runner_writes_project_via_build_plan() {
     ));
     assert!(!cargo_toml.contains("duan-exec = "));
     assert!(!cargo_toml.contains("duan-scenario = "));
-    assert!(
-        cargo_toml.contains("tiny-motion = { version = \"0.1.0\", registry = \"duan-private\" }")
-    );
+    assert!(cargo_toml.contains("tiny-motion = { version = \"0.1.0\" }"));
 
     let main_rs =
         fs::read_to_string(generated.output_dir().join("src/main.rs")).expect("read main.rs");
@@ -83,10 +103,11 @@ fn generated_runner_removes_stale_lockfile() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenarios/tiny.duan",
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/index/",
-        ),
+        )),
+        &BTreeMap::from([("tiny-motion".to_owned(), "0.1.0".to_owned())]),
     );
     let tempdir = tempfile::tempdir().expect("create tempdir");
     fs::write(
@@ -135,10 +156,11 @@ fn generated_runner_uses_paths_relative_to_output_dir() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         &scenario,
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/index/",
-        ),
+        )),
+        &BTreeMap::from([("tiny-motion".to_owned(), "0.1.0".to_owned())]),
     )
     .with_dependency_paths(BTreeMap::from([(
         "duan".to_owned(),
@@ -168,10 +190,11 @@ fn generated_runner_writes_deterministic_project_files() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenario/free-fall.duan",
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/api/v1/crates/",
-        ),
+        )),
+        &BTreeMap::from([("tiny-motion".to_owned(), "0.1.0".to_owned())]),
     );
     let tempdir = tempfile::tempdir().expect("create tempdir");
 
@@ -191,7 +214,7 @@ edition = "2021"
 
 [dependencies]
 duan = { version = "0.1.0", registry = "duan-private", default-features = false, features = ["execution"] }
-tiny-motion = { version = "0.1.0", registry = "duan-private" }
+tiny-motion = { version = "0.1.0" }
 "#
     );
 
@@ -218,10 +241,11 @@ fn generated_runner_uses_path_overrides_for_local_development() {
     let plan = BuildPlan::from_manifest(
         &manifest,
         "scenarios/tiny.duan",
-        BuildRegistry::new(
+        Some(BuildRegistry::new(
             "duan-private",
             "sparse+https://registry.example.test/index/",
-        ),
+        )),
+        &BTreeMap::new(),
     )
     .with_dependency_paths(path_overrides);
     let tempdir = repo_root.join(format!("target/path-override-test-{}", std::process::id()));
