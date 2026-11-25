@@ -18,6 +18,10 @@ function Invoke-Cargo {
 
 Push-Location $repoRoot
 try {
+    & (Join-Path $PSScriptRoot "check-metadata.ps1")
+    if ($LASTEXITCODE -ne 0) {
+        throw "package metadata check failed with exit code $LASTEXITCODE"
+    }
     Invoke-Cargo @("fmt", "--all", "--", "--check")
     Invoke-Cargo @("check", "-p", "duan", "--no-default-features")
     Invoke-Cargo @("check", "-p", "duan", "--no-default-features", "--features", "scenario")
