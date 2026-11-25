@@ -95,6 +95,6 @@ duan deliver <scenario> --runner-binary <path> --out <dir>
 
 `runner` is the generated Cargo project/executable under `.duan/build/runner`; it is not a library module or command group.
 
-Example simulation capabilities live under `examples/packages/` as ordinary Cargo packages. Scenario examples should converge on `examples/scenarios/<name>/scenario.duan` project directories, which can later hold package locks, assets, run outputs, and generated `.duan/**` caches.
+Example simulation capabilities live under `examples/packages/` as ordinary Cargo packages. Scenario examples live in `examples/scenarios/<name>/scenario.duan` project directories, which hold package locks, assets, run outputs, and generated `.duan/**` caches.
 
 DUAN packages are Rust Cargo packages. The Cargo `package.name` is the DUAN package id, for example `example-freefall-physics`. Package item ids use `<package-id>/<id>`, for example `example-freefall-physics/position-2`.

@@ -11,6 +11,7 @@ Start here:
 - [Package naming](package-naming.md)
 - [Architecture summary](architecture.md)
 - [Private Cargo registry](registry.md)
+- [Release process](release.md)
 
 Runtime-specific documentation lives in `crates/duan/docs/runtime/`.
 

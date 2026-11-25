@@ -41,19 +41,18 @@ The current repository has these platform pieces in place:
 - `crates/duan-macros` contains authoring proc macros and is exposed through the `macros` feature.
 - Example package entry points currently return `duan::packages::collect_package!()`.
 - `duan::packages` owns package metadata, descriptors, registry, factories, and package collection support.
-- `duan::scenario` parses and validates scenario manifests.
-- `duan-cli` owns runner generation/build and package inspection.
+- `duan::scenario` parses and validates scenario manifests and owns the scenario lock contract.
+- `duan-cli` owns runner generation/build, package inspection, generated runner execution, delivery packaging, and build cache keys.
 - `duan::execution` owns the execution API. `preflight()` performs planning, while `execute()` assembles package factories and steps a runtime `World`.
-- `duan-cli` has scenario validation, runner generation/build, package inspection, generated runner execution, and a basic delivery copy command. The installed binary command is named `duan`.
+- `duan generate` writes `duan.lock` next to the scenario file. `duan build` and `duan run` reject a stale lock. `duan deliver` requires the lock and writes a complete runtime bundle. The installed binary command is named `duan`.
 
 These pieces are not closed as product flows yet:
 
 - package installation from registries as an end-to-end editor or CLI workflow;
-- continued hardening of the `crates/duan/src/runtime` runtime boundary;
-- scenario-project lock files, installed package caches, build caches, and cache invalidation;
+- installed package caches under `.duan/packages/` and their invalidation rules;
 - package-install-driven runner execution as a closed end-to-end workflow;
 - editor workflows for install, schema-backed editing, build/run, and output inspection;
-- delivery packaging with schemas, license material, reproducible locks, and validated runner outputs.
+- continued hardening of the `crates/duan/src/runtime` runtime boundary.
 
 ## Package Identity
 
@@ -199,9 +198,10 @@ Runner generation owns:
 - generated `.cargo/config.toml`;
 - generated `src/main.rs`;
 - dependency selection;
-- build cache keys;
 - registry configuration;
 - development path overrides.
+
+Runner build owns scenario lock validation and writes the cache key to `.duan/cache/build-key` before invoking Cargo. The key covers the package set, selected features, lock content, build profile, target triple, and toolchain version.
 
 The runner uses registry dependencies by default. Local path overrides are a development mechanism and should not become the normal scenario distribution model.
 
@@ -223,7 +223,9 @@ make schemas available to editor and validator
 regenerate runner when package set changes
 ```
 
-The lock file belongs to the scenario project. It should record enough information to reproduce package resolution and runner generation: package names, versions, registry/source, checksums when available, selected features, and generated cache versions. This is target behavior; current scenario projects do not yet have a closed lock-file and install-cache workflow.
+The lock file belongs to the scenario project. It records enough information to reproduce package resolution and runner generation: package names, versions, registry/source, checksums when available, selected features, and generated cache versions. Local path packages are recorded with their relative source path and no version.
+
+`duan generate` writes the lock. Registry package resolution, checksums, and install caches remain target behavior; the current lock covers the package declarations that runner generation already reads.
 
 ## Editor Boundary
 
@@ -257,15 +259,17 @@ Runtime delivery defaults to:
 ```text
 delivery/
   runner.exe
+  duan.lock
+  LICENSE
+  README.md
   scenario/
     scenario.duan
-    duan.lock
     assets/
   schemas/
   runs/
-  license/
-  README.md
 ```
+
+`duan deliver` copies the runner, the scenario file, the lock, the license, generated schemas when present, scenario assets when present, and creates a writable `runs/` directory.
 
 Customers may edit scenario parameters, entity instances, component values, domain parameters, run options, and output paths within supported bounds.
 
@@ -292,10 +296,10 @@ The implementation should migrate in coherent, verifiable units:
 
 - Keep current runtime behavior stable while platform APIs mature around it.
 - Treat the core repository as one Cargo workspace with workspace-inherited package metadata and dependencies.
-- Keep runner generation and build orchestration in `duan-cli`; cache keys and delivery build hardening are still pending.
+- Keep runner generation, build cache keys, and delivery packaging in `duan-cli`; registry install caches remain pending.
 - Keep scenario execution in `duan::execution`; generated runners depend on it through `duan`.
 - Keep the runtime module and `crates/duan/src/runtime` directory stable.
-- Move flat example scenarios into scenario project directories before package installation and lock files become central.
+- Keep example scenarios as scenario project directories; extend them only when registry package installation becomes a supported workflow.
 - Harden the existing `duan-macros`, `CatalogItem`, and automatic package collection behavior across tests, generated runners, Windows builds, release builds, and linker dead-code elimination.
 
 ## Design Rules
