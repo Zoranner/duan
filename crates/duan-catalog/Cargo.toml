@@ -2,6 +2,7 @@
 name = "duan-catalog"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.98"
 description = "DUAN package metadata, schema, and assembly-time registry"
 license = "MIT"
 repository = "https://github.com/zoranner/duan-simulate"

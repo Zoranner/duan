@@ -38,7 +38,10 @@ macro_rules! submit_item {
 #[macro_export]
 macro_rules! collect_package {
     () => {
-        $crate::Package::collect(env!("CARGO_PKG_NAME"))
+        $crate::Package::collect(
+            $crate::PackageId::new(env!("CARGO_PKG_NAME"))
+                .expect("Cargo package name is a valid DUAN package id"),
+        )
     };
 }
 

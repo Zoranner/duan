@@ -17,6 +17,13 @@ fn ids_accept_cargo_package_names_and_slash_item_names() {
 }
 
 #[test]
+fn package_collection_requires_a_validated_package_id() {
+    let package = Package::collect(PackageId::new("collect-test").unwrap());
+
+    assert_eq!(package.id().as_str(), "collect-test");
+}
+
+#[test]
 fn package_ids_reject_non_cargo_package_names() {
     for value in [
         "",

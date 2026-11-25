@@ -122,8 +122,7 @@ impl Package {
         &self.items
     }
 
-    pub fn collect(package_id: &str) -> Self {
-        let package_id = PackageId::new(package_id).expect("valid package id");
+    pub fn collect(package_id: PackageId) -> Self {
         let mut items: Vec<_> = inventory::iter::<PackageItemRegistration>
             .into_iter()
             .filter(|registration| registration.package_id == package_id.as_str())
