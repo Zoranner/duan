@@ -474,11 +474,11 @@ packages:
         String::from_utf8_lossy(&deliver.stderr)
     );
     assert!(out_dir.join("runner.exe").is_file());
-    assert!(out_dir.join("scenario/scenario.duan").is_file());
+    assert!(out_dir.join("scenario.duan").is_file());
     assert!(out_dir.join("duan.lock").is_file());
     assert!(out_dir.join("LICENSE").is_file());
     assert!(out_dir.join("schemas/component.json").is_file());
-    assert!(out_dir.join("scenario/assets/terrain.json").is_file());
+    assert!(out_dir.join("assets/terrain.json").is_file());
     assert!(out_dir.join("runs").is_dir());
     let readme = fs::read_to_string(out_dir.join("README.md")).expect("read delivery readme");
     assert!(readme.contains("DUAN"));
@@ -524,14 +524,13 @@ fn deliver_copies_runner_scenario_and_writes_readme() {
         "runner-binary"
     );
     assert_eq!(
-        fs::read_to_string(out_dir.join("scenario/scenario.duan"))
-            .expect("read delivered scenario"),
+        fs::read_to_string(out_dir.join("scenario.duan")).expect("read delivered scenario"),
         "scenario: demo"
     );
     assert!(out_dir.join("runs").is_dir());
     let readme = fs::read_to_string(out_dir.join("README.md")).expect("read delivery README");
-    assert!(readme.contains("scenario/scenario.duan"));
-    assert!(readme.contains("客户可以修改 scenario"));
+    assert!(readme.contains("`scenario.duan`"));
+    assert!(readme.contains("交付包根目录"));
     assert!(readme.contains("不可修改 Rust 逻辑"));
     assert!(readme.contains("不可修改 package set"));
 }

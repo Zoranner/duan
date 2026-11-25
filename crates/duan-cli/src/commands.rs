@@ -318,10 +318,9 @@ fn deliver_runner(scenario: &Path, runner: &Path, out_dir: &Path) -> Result<()> 
             out_dir: out_dir.to_path_buf(),
             detail: "runner path has no file name",
         })?;
-    let scenario_dir = out_dir.join("scenario");
     let runs_dir = out_dir.join("runs");
 
-    fs::create_dir_all(&scenario_dir).map_err(|source| CliError::DeliverRunner {
+    fs::create_dir_all(out_dir).map_err(|source| CliError::DeliverRunner {
         scenario: scenario.to_path_buf(),
         runner: runner.to_path_buf(),
         out_dir: out_dir.to_path_buf(),
@@ -339,13 +338,11 @@ fn deliver_runner(scenario: &Path, runner: &Path, out_dir: &Path) -> Result<()> 
         out_dir: out_dir.to_path_buf(),
         source,
     })?;
-    fs::copy(scenario, scenario_dir.join(scenario_name)).map_err(|source| {
-        CliError::DeliverRunner {
-            scenario: scenario.to_path_buf(),
-            runner: runner.to_path_buf(),
-            out_dir: out_dir.to_path_buf(),
-            source,
-        }
+    fs::copy(scenario, out_dir.join(scenario_name)).map_err(|source| CliError::DeliverRunner {
+        scenario: scenario.to_path_buf(),
+        runner: runner.to_path_buf(),
+        out_dir: out_dir.to_path_buf(),
+        source,
     })?;
     let lock_path = ScenarioLock::path(scenario);
     if !lock_path.is_file() {
@@ -381,7 +378,7 @@ fn deliver_runner(scenario: &Path, runner: &Path, out_dir: &Path) -> Result<()> 
         .unwrap_or_else(|| Path::new("."))
         .join("assets");
     if assets.is_dir() {
-        copy_dir_all(&assets, &scenario_dir.join("assets")).map_err(|source| {
+        copy_dir_all(&assets, &out_dir.join("assets")).map_err(|source| {
             CliError::DeliverAsset {
                 path: assets.clone(),
                 out_dir: out_dir.to_path_buf(),
@@ -438,9 +435,9 @@ fn delivery_readme(runner_name: impl AsRef<str>, scenario_name: impl AsRef<str>)
     format!(
         "# DUAN 交付包\n\n\
          - Runner: `{}`\n\
-         - Scenario: `scenario/{}`\n\
+         - Scenario: `{}`\n\
          - Runs: `runs/`\n\n\
-         客户可以修改 scenario 下的场景文件来调整参数和输入。\n\
+         客户可以修改交付包根目录的场景文件来调整参数和输入。\n\
          不可修改 Rust 逻辑，不可修改 package set；如需变更逻辑或包集合，请重新生成并构建 runner。\n",
         runner_name.as_ref(),
         scenario_name.as_ref()

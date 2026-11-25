@@ -259,17 +259,16 @@ Runtime delivery defaults to:
 ```text
 delivery/
   runner.exe
+  scenario.duan
   duan.lock
   LICENSE
   README.md
-  scenario/
-    scenario.duan
-    assets/
+  assets/
   schemas/
   runs/
 ```
 
-`duan deliver` copies the runner, the scenario file, the lock, the license, generated schemas when present, scenario assets when present, and creates a writable `runs/` directory.
+`duan deliver` lays the bundle out as a scenario project plus a runner and license material. The scenario file, lock, assets, schemas, and `runs/` share the bundle root, so relative output paths resolve inside the delivery. The command copies generated schemas when present and scenario assets when present.
 
 Customers may edit scenario parameters, entity instances, component values, domain parameters, run options, and output paths within supported bounds.
 
