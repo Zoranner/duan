@@ -2,6 +2,7 @@
 name = "duan-build"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/zoranner/duan-simulate"
 description = "Build planning facade for DUAN generated runner projects"

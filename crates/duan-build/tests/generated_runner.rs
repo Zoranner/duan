@@ -68,9 +68,8 @@ fn generated_runner_writes_project_via_build_plan() {
     assert!(main_rs.contains("PathBuf::from(\"scenarios/tiny.duan\")"));
     assert!(main_rs.contains("let factories = duan::catalog::FactoryRegistry::new();"));
     assert!(main_rs.contains("tiny_motion::register_factories(factories)?;"));
-    assert!(main_rs.contains(
-        "let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;"
-    ));
+    assert!(main_rs
+        .contains("let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;"));
 }
 
 #[test]
@@ -239,7 +238,7 @@ fn runner_build_command_can_use_configured_cargo_binary() {
         .expect_err("missing cargo binary should fail before executing build");
 
     match error {
-        BuildError::BuildRunnerStart { runner_dir: _, .. } => {}
+        BuildError::BuildRunnerStart { .. } => {}
         other => panic!("unexpected error: {other}"),
     }
 }

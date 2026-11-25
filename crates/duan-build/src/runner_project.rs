@@ -206,7 +206,7 @@ fn render_main_rs(project: &RunnerProject) -> String {
     }
 
     output.push_str(
-        "    let report = duan_runner::Runner::new(registry).run_with_factories(&scenario, &factories)?;\n",
+        "    let report = duan_runner::Runner::new(registry).run(&scenario, &factories)?;\n",
     );
     output.push_str("    println!(\"{report:?}\");\n");
     output.push_str("    Ok(())\n");
