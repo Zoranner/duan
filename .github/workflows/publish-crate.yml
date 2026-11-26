@@ -12,7 +12,7 @@ on:
         required: true
         type: string
     secrets:
-      registry_token:
+      crates_io_token:
         required: true
 
 permissions:
@@ -20,7 +20,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  CARGO_REGISTRIES_DUAN_PRIVATE_INDEX: ${{ vars.DUAN_REGISTRY_INDEX }}
 
 jobs:
   publish:
@@ -29,7 +28,7 @@ jobs:
     timeout-minutes: 30
     environment: cargo-publish
     env:
-      CARGO_REGISTRIES_DUAN_PRIVATE_TOKEN: ${{ secrets.registry_token }}
+      CARGO_REGISTRY_TOKEN: ${{ secrets.crates_io_token }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -39,12 +38,14 @@ jobs:
         with:
           toolchain: 1.98.0
 
-      - name: Check registry configuration
+      - name: Check crates.io token
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${CARGO_REGISTRIES_DUAN_PRIVATE_INDEX:-}"
-          test -n "${CARGO_REGISTRIES_DUAN_PRIVATE_TOKEN:-}"
+          if [[ -z "${CARGO_REGISTRY_TOKEN:-}" ]]; then
+            echo "::error title=Missing crates.io token::Set the CARGO_REGISTRY_TOKEN repository or organization secret."
+            exit 1
+          fi
 
       - name: Validate package version
         shell: bash
@@ -58,8 +59,78 @@ jobs:
           test -n "$package_version"
           test "$package_version" = "$VERSION"
 
-      - name: Publish ${{ inputs.package }}
+      - name: Check existing version
+        id: registry_version
         shell: bash
         env:
           PACKAGE: ${{ inputs.package }}
-        run: cargo publish -p "$PACKAGE" --registry duan-private --locked
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          index="https://index.crates.io"
+          package_key="${PACKAGE,,}"
+          case "${#package_key}" in
+            1) index_path="1/$package_key" ;;
+            2) index_path="2/$package_key" ;;
+            3) index_path="3/${package_key:0:1}/$package_key" ;;
+            *) index_path="${package_key:0:2}/${package_key:2:2}/$package_key" ;;
+          esac
+
+          response="$(mktemp)"
+          status="$(curl -sS --connect-timeout 10 --max-time 30 \
+            -o "$response" -w '%{http_code}' \
+            -H "Accept: application/json" \
+            -A "duan-release-workflow (${GITHUB_REPOSITORY})" \
+            "${index}/${index_path}")" || status="000"
+
+          if [[ "$status" != "200" ]]; then
+            if [[ "$status" == "404" ]]; then
+              echo "crates.io has no $PACKAGE yet; $VERSION will be published."
+            else
+              echo "::warning title=crates.io preflight inconclusive::Could not query $PACKAGE from the crates.io index (HTTP $status); duplicate publish errors will be classified after the attempt."
+            fi
+            echo "already_exists=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! jq -e . "$response" >/dev/null 2>&1; then
+            echo "::warning title=crates.io preflight inconclusive::The crates.io index response for $PACKAGE was not valid JSON; duplicate publish errors will be classified after the attempt."
+            echo "already_exists=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if jq -e --arg version "$VERSION" 'select(.vers == $version)' "$response" >/dev/null; then
+            echo "::notice title=Release already published::$PACKAGE $VERSION already exists on crates.io; skipping publish."
+            echo "already_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "crates.io does not contain $PACKAGE $VERSION; publishing."
+            echo "already_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish ${{ inputs.package }}
+        if: steps.registry_version.outputs.already_exists != 'true'
+        shell: bash
+        env:
+          PACKAGE: ${{ inputs.package }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          log="$(mktemp)"
+          set +e
+          cargo publish -p "$PACKAGE" --registry crates-io --locked 2>&1 | tee "$log"
+          status="${PIPESTATUS[0]}"
+          set -e
+
+          if [[ "$status" -eq 0 ]]; then
+            exit 0
+          fi
+
+          if grep -Eiq 'already[[:space:]]+(been[[:space:]]+)?(uploaded|published|exists|present|in[[:space:]]+the[[:space:]]+registry)|duplicate[[:space:]]+version|version.*already[[:space:]]+(uploaded|published|exists|present|in[[:space:]]+the[[:space:]]+registry)' "$log"; then
+            echo "::notice title=Release already published::$PACKAGE $VERSION is already on crates.io; treating the duplicate publish as success."
+            exit 0
+          fi
+
+          echo "::error title=Publish failed::cargo publish failed for $PACKAGE $VERSION."
+          exit "$status"

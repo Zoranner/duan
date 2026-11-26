@@ -223,9 +223,9 @@ regenerate runner when package set changes
 
 `duan install` owns registry resolution and lock writes. It resolves every registry package declared by the scenario, records the declared `requirement`, the exact `version`, source, checksum, and selected features, and leaves local path packages with only their relative source path and features. `duan generate` reads the lock and does not access the network; a registry package without a locked version reports that installation must run first.
 
-The lock file is JSON with top-level `version: 2`. It belongs to the scenario project and records enough information to reproduce package resolution and runner generation: package names, version requirements, exact versions, registry or source, checksums when available, selected features, and configured registry indexes. Registry indexes come from the scenario project's `.cargo/config.toml` and `duan install --registry`; global Cargo configuration and built-in defaults are not used.
+The lock file is JSON with top-level `version: 2`. It belongs to the scenario project and records enough information to reproduce package resolution and runner generation: package names, version requirements, exact versions, registry or source, checksums when available, selected features, and configured registry indexes. Packages without a `registry` field use Cargo's default crates.io. Registry indexes for packages that name a custom registry come from the scenario project's `.cargo/config.toml` and `duan install --registry`; global Cargo configuration is not used for those explicit names.
 
-The first phase supports one registry in a generated runner. A lock with more than one registry is rejected until generated runners can select registries per package. Installed package caches and package capability manifests remain second-phase work.
+The first phase supports one custom registry in a generated runner. A lock with more than one custom registry is rejected until generated runners can select registries per package. Installed package caches and package capability manifests remain second-phase work.
 
 ## Editor Boundary
 

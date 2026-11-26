@@ -635,7 +635,7 @@ These actions require separate authorization and are not executed by this plan:
 - rename/archive the old remote repos and redirect links;
 - choose and rename the core remote to `duan` or `duan-platform`;
 - push the migration branch and tags;
-- publish crates to the private registry;
+- publish crates to crates.io;
 - archive `duan-simulate` and the 8 imported package repos;
 - keep `duan-editor` as the separate editor repo.
 

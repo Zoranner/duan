@@ -41,7 +41,7 @@ The same shape applies to product projects outside this repository.
 
 Author-side source packages live under `examples/packages/**` in this repository or in normal Cargo package repositories.
 
-Scenario projects should not vendor source packages by default. Local source packages are referenced from `packages[].path` in `scenario.duan`, and that path is relative to the scenario file directory. A package entry with `path` does not need `version`; registry packages still use `version`. Do not place source crates inside the scenario project just to make them available.
+Scenario projects should not vendor source packages by default. Local source packages are referenced from `packages[].path` in `scenario.duan`, and that path is relative to the scenario file directory. A package entry with `path` does not need `version`; registry packages still use `version`. For a crates.io package, omit `registry`; set it only when the package comes from a custom registry. Do not place source crates inside the scenario project just to make them available.
 
 ## Manifest Boundary
 

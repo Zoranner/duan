@@ -57,7 +57,7 @@ jobs:
       package: duan-macros
       version: ${{ needs.prepare.outputs.version }}
     secrets:
-      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}
+      crates_io_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
   publish-duan:
     name: Publish duan
@@ -67,7 +67,7 @@ jobs:
       package: duan
       version: ${{ needs.prepare.outputs.version }}
     secrets:
-      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}
+      crates_io_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
   publish-duan-cli:
     name: Publish duan-cli
@@ -77,4 +77,35 @@ jobs:
       package: duan-cli
       version: ${{ needs.prepare.outputs.version }}
     secrets:
-      registry_token: ${{ secrets.DUAN_REGISTRY_TOKEN }}
+      crates_io_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  release:
+    name: Create GitHub release
+    needs:
+      - prepare
+      - publish-duan-macros
+      - publish-duan
+      - publish-duan-cli
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create or update GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          title="Duan ${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" --title "$title" --notes ""
+            echo "Updated GitHub release $tag without release notes."
+          else
+            gh release create "$tag" --title "$title" --notes ""
+            echo "Created GitHub release $tag without release notes."
+          fi

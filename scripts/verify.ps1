@@ -29,7 +29,18 @@ try {
     Invoke-Cargo @("check", "-p", "duan", "--no-default-features", "--features", "execution")
     Invoke-Cargo @("clippy", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings")
     Invoke-Cargo @("test", "--workspace", "--all-targets", "--all-features")
-    Invoke-Cargo @("doc", "--workspace", "--no-deps")
+    $previousRustdocFlags = $env:RUSTDOCFLAGS
+    try {
+        $rustdocFlags = "-D warnings"
+        if (-not [string]::IsNullOrWhiteSpace($previousRustdocFlags)) {
+            $rustdocFlags = "$previousRustdocFlags $rustdocFlags"
+        }
+        $env:RUSTDOCFLAGS = $rustdocFlags
+        Invoke-Cargo @("doc", "--workspace", "--no-deps")
+    }
+    finally {
+        $env:RUSTDOCFLAGS = $previousRustdocFlags
+    }
 }
 finally {
     Pop-Location

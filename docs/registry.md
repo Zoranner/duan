@@ -1,15 +1,6 @@
-# Private Cargo Registry
+# Cargo Registry
 
-DUAN package distribution uses a private Cargo registry.
-
-Generated runner projects should include a local `.cargo/config.toml` like:
-
-```toml
-[registries.duan-private]
-index = "sparse+https://registry.example.com/api/v1/crates/"
-```
-
-The URL is deployment-specific. This repository intentionally keeps it as documentation rather than an active root Cargo configuration.
+DUAN publishes `duan-macros`, `duan`, and `duan-cli` to crates.io. There is no private DUAN package registry.
 
 ## Install flow
 
@@ -21,18 +12,20 @@ duan generate examples/scenarios/<name>/scenario.duan
 duan build examples/scenarios/<name>/scenario.duan
 ```
 
-`duan install` resolves versions through Cargo, downloads the crates, and writes `duan.lock`. Registry indexes are read from the scenario project's `.cargo/config.toml` and from `--registry NAME=INDEX`; the flag is intended for temporary overrides, not as the normal project configuration. DUAN does not read global Cargo configuration or provide a default index.
+`duan install` resolves versions through Cargo, downloads the crates, and writes `duan.lock`. A crates.io package declares `version` and omits `registry`; the lock records the source as `registry:default`. `duan generate` reads the locked versions and writes the generated runner without a registry configuration in this case.
 
-Authentication is handled by Cargo credentials and `CARGO_REGISTRIES_*` environment variables. DUAN does not read or store registry tokens.
+Authentication is handled by Cargo. DUAN does not read or store registry tokens; publishing uses `CARGO_REGISTRY_TOKEN`.
 
-`duan generate` reads the locked versions and writes the generated runner's `.cargo/config.toml` only when the lock contains a registry. A lock with more than one registry is rejected until generated runners support per-package registry selection.
+Custom registries remain an optional CLI capability for third-party packages: set `registry` on a package and provide the index in the scenario project's `.cargo/config.toml` or with `--registry NAME=INDEX`. DUAN's own packages do not use this path. DUAN does not read global Cargo configuration for explicit registry indexes.
+
+`duan generate` writes a generated runner's `.cargo/config.toml` only when the lock contains an explicit custom registry. A lock with more than one custom registry is rejected until generated runners support per-package registry selection.
 
 ## Release workflow
 
 `.github/workflows/release.yml` runs only when a `v*` tag is pushed. It
 reuses `.github/workflows/verify.yml`, validates the tag against the
-`duan-macros`, `duan`, and `duan-cli` package versions, then publishes in
-dependency order:
+`duan-macros`, `duan`, and `duan-cli` package versions, then publishes to
+crates.io in dependency order:
 
 ```text
 duan-macros
@@ -42,14 +35,14 @@ duan
 duan-cli
 ```
 
-Configure these repository settings before using the workflow:
+Configure the repository or organization secret `CARGO_REGISTRY_TOKEN`
+before using the workflow. The `cargo-publish` environment can require
+reviewers for the release jobs. A version that already exists on crates.io
+is skipped, so rerunning a failed release is safe.
 
-- repository variable `DUAN_REGISTRY_INDEX`: the writable sparse registry
-  index, including the `sparse+` prefix;
-- repository or organization secret `DUAN_REGISTRY_TOKEN`: the token for
-  that registry. The `cargo-publish` environment can be configured with
-  required reviewers for the release jobs.
+After publishing, the workflow creates or updates the GitHub release page
+with the title `Duan <version>` and an empty body. It does not write release
+notes or change release assets.
 
-The current local `cargo-group` configuration is a pull-side source
-replacement. It is not the publish target. Normal pushes and pull requests
-do not run CI; use the manual `verify` dispatch for ad-hoc verification.
+Normal pushes and pull requests do not run CI; use the manual `verify`
+dispatch for ad-hoc verification.

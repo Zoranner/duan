@@ -384,16 +384,16 @@ duan-cli
 
 ```toml
 [dependencies]
-duan = { version = "0.1", registry = "duan-private" }
+duan = "0.1"
 ```
 
 命令行：
 
 ```powershell
-cargo install duan-cli --registry duan-private
+cargo install duan-cli
 ```
 
-发布前必须确定可写 registry 的名称、索引地址和 token。当前机器配置中的 `cargo-group` 是拉取源替换，不足以作为 `cargo publish --registry` 的目标。
+发布到 crates.io。发布前需要在仓库或组织 secrets 中配置 `CARGO_REGISTRY_TOKEN`。
 
 `duan-macros` 与 `duan` 使用同一版本线，不单独维护发布说明。
 

@@ -23,7 +23,7 @@ Current status: `crates/duan` is the only public library. Examples import macros
 
 ## Distribution
 
-Package distribution is based on a private Cargo registry. DUAN does not need a separate default package service.
+Package distribution uses crates.io. DUAN does not need a separate package service.
 
 The target editor flow downloads `.crate` packages and reads generated capability manifests derived from Rust package registration and schema APIs. Source packages do not hand-author metadata files as facts; generated manifests are cache artifacts for inspection, validation, and delivery packaging. Registry package installation, scenario locks, and delivery packaging are implemented; the registry install cache, capability manifests, and editor install flow remain open for the second phase.
 

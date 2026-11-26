@@ -78,5 +78,5 @@ The example packages already use the target names in their Cargo manifests and s
 ## Non-Goals
 
 - Do not rename runtime concepts such as `Domain`, `Entity`, `Component`, or `Reaction` as part of crate naming.
-- Do not introduce a package service crate by default. Distribution remains Cargo registry based.
+- Do not introduce a package service crate by default. Distribution uses crates.io.
 - Do not make editor or CLI naming drive core crate names.
