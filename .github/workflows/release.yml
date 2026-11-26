@@ -61,7 +61,9 @@ jobs:
 
   publish-duan:
     name: Publish duan
-    needs: publish-duan-macros
+    needs:
+      - prepare
+      - publish-duan-macros
     uses: ./.github/workflows/publish-crate.yml
     with:
       package: duan
@@ -71,7 +73,9 @@ jobs:
 
   publish-duan-cli:
     name: Publish duan-cli
-    needs: publish-duan
+    needs:
+      - prepare
+      - publish-duan
     uses: ./.github/workflows/publish-crate.yml
     with:
       package: duan-cli
